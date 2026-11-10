@@ -5,7 +5,7 @@ import prettierConfig from 'eslint-config-prettier';
 
 const config = [
 	{
-		ignores: ['dist/**', 'node_modules/**'],
+		ignores: ['dist/**', 'dist-test/**', 'node_modules/**'],
 	},
 	js.configs.recommended,
 	{

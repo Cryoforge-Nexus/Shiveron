@@ -6,6 +6,7 @@
 	"scripts": {
 		"start": "npm run build && node .",
 		"build": "node -e \"const fs=require('fs'); fs.rmSync('./dist', {recursive:true, force:true})\" && tsc && node -e \"const fs=require('fs'); fs.cpSync('./src/locales', './dist/locales', {recursive: true})\"",
+		"test": "node -e \"require('fs').rmSync('./dist-test', {recursive:true, force:true})\" && tsc -p tests/tsconfig.json && node --test \"dist-test/tests/**/*.test.js\"",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
 		"format": "prettier --write .",

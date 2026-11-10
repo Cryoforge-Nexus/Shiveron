@@ -1,0 +1,13 @@
+{
+	// Compiles the sources together with the tests into dist-test/, so the shipped build and its tsconfig stay untouched.
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"rootDir": "..",
+		"outDir": "../dist-test",
+		"declaration": false,
+		"declarationMap": false,
+		"sourceMap": false
+	},
+	"include": ["../src", "."],
+	"exclude": []
+}

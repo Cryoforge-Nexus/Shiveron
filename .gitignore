@@ -1,6 +1,7 @@
 # Node dependencies and build output
 node_modules/
 dist/
+dist-test/
 *.tsbuildinfo
 
 # Runtime state produced by the bot and its Docker stack

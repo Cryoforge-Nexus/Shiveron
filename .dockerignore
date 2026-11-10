@@ -16,6 +16,8 @@ db_data/
 # Build output, reinstalled inside the image
 node_modules/
 dist/
+dist-test/
+tests/
 
 # Repository documentation and project files not needed at runtime
 assets/

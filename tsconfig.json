@@ -38,5 +38,5 @@
 		"moduleDetection": "force",
 		"skipLibCheck": true
 	},
-	"exclude": ["dist", "eslint.config.ts"]
+	"exclude": ["dist", "dist-test", "tests", "eslint.config.ts"]
 }

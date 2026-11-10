@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+import type { ShiveronClient } from '../../src/core/ShiveronClient.js';
+import MessageCreateEvent from '../../src/events/MessageCreateEvent.js';
+import { echoTranslator, silentLogger } from '../helpers.js';
+
+const CONTENT = "Bonjour tout le monde, comment allez-vous aujourd'hui ?";
+
+interface Settings {
+	autoTranslate: boolean;
+	lang: string;
+	autoTranslateBlacklist: string[] | null;
+	autoTranslateUserBlacklist: string[] | null;
+	autoTranslateRoleBlacklist: string[] | null;
+}
+
+let settings: Settings;
+let translateCalls: unknown[][];
+let replies: unknown[];
+
+beforeEach(() => {
+	settings = {
+		autoTranslate: true,
+		lang: 'en',
+		autoTranslateBlacklist: null,
+		autoTranslateUserBlacklist: null,
+		autoTranslateRoleBlacklist: null,
+	};
+	translateCalls = [];
+	replies = [];
+});
+
+const client = {
+	logger: silentLogger,
+	i18n: { getTranslator: () => echoTranslator },
+	guildSettingsService: { createOrGetGuildSettings: async () => settings },
+	libreTranslate: {
+		detectForeignLanguage: () => ({ language: 'fr', reliable: true, scores: {} }),
+		translate: async (...args: unknown[]) => {
+			translateCalls.push(args);
+			return { translatedText: 'Hello everyone', sourceLanguage: 'fr' };
+		},
+	},
+} as unknown as ShiveronClient;
+
+/** A message by user `u1` in channel `c1`, whose author holds the roles listed. */
+function message(overrides: Record<string, unknown> = {}, roleIds: string[] = []) {
+	return {
+		id: 'm1',
+		content: CONTENT,
+		guildId: 'g1',
+		channelId: 'c1',
+		webhookId: null,
+		author: { id: 'u1', bot: false },
+		member: { roles: { cache: { hasAny: (...ids: string[]) => ids.some((id) => roleIds.includes(id)) } } },
+		reply: async (options: unknown) => {
+			replies.push(options);
+		},
+		...overrides,
+	} as never;
+}
+
+const run = (msg: never) => new MessageCreateEvent().execute(client, msg);
+
+test('a foreign message gets a translation reply that pings nobody', async () => {
+	await run(message());
+
+	assert.deepEqual(translateCalls, [[CONTENT, 'en', 'fr']]);
+	assert.equal(replies.length, 1);
+	assert.deepEqual((replies[0] as { allowedMentions: unknown }).allowedMentions, { repliedUser: false });
+});
+
+test('bots, webhooks, direct messages and short messages are ignored', async () => {
+	await run(message({ author: { id: 'b', bot: true } }));
+	await run(message({ webhookId: 'w1' }));
+	await run(message({ guildId: null }));
+	await run(message({ content: 'salut' }));
+
+	assert.equal(replies.length, 0);
+});
+
+test('nothing happens while auto-translation is off', async () => {
+	settings.autoTranslate = false;
+
+	await run(message());
+
+	assert.equal(replies.length, 0);
+});
+
+test('a blacklisted channel, user or role is skipped', async () => {
+	settings.autoTranslateBlacklist = ['c1'];
+	await run(message());
+
+	settings.autoTranslateBlacklist = null;
+	settings.autoTranslateUserBlacklist = ['u1'];
+	await run(message());
+
+	settings.autoTranslateUserBlacklist = null;
+	settings.autoTranslateRoleBlacklist = ['r1'];
+	await run(message({}, ['r1']));
+
+	assert.equal(replies.length, 0);
+	assert.equal(translateCalls.length, 0);
+});
+
+test('a blacklist that names someone else changes nothing', async () => {
+	settings.autoTranslateBlacklist = ['c2'];
+	settings.autoTranslateUserBlacklist = ['u2'];
+	settings.autoTranslateRoleBlacklist = ['r2'];
+
+	await run(message({}, ['r1']));
+
+	assert.equal(replies.length, 1);
+});
+
+test('a message the detector does not flag as foreign is left alone', async () => {
+	const quiet = {
+		...client,
+		libreTranslate: { ...client.libreTranslate, detectForeignLanguage: () => null },
+	} as unknown as ShiveronClient;
+
+	await new MessageCreateEvent().execute(quiet, message());
+
+	assert.equal(translateCalls.length, 0);
+	assert.equal(replies.length, 0);
+});
+
+test('a failure is logged and does not escape the handler', async () => {
+	await run(message({ reply: async () => Promise.reject(new Error('missing permissions')) }));
+
+	assert.equal(replies.length, 0);
+});
