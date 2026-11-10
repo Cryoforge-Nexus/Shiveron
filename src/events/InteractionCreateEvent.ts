@@ -58,10 +58,14 @@ export default class InterationCreateEvent extends BaseEvent<'interactionCreate'
 				client.logger.error(
 					`Failed to process ${this.name} for the command ${interaction.commandName} : ${error}`,
 				);
-				if (interaction.replied || interaction.deferred) {
-					interaction.followUp({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
-				} else {
-					interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+				// Awaited so a token that expired while the command ran is logged here instead of surfacing as an unhandled rejection.
+				const failure = { content: t('error.command_failed'), flags: MessageFlags.Ephemeral } as const;
+				try {
+					await (interaction.replied || interaction.deferred
+						? interaction.followUp(failure)
+						: interaction.reply(failure));
+				} catch (replyError) {
+					client.logger.error(`Could not report the failure of ${interaction.commandName}: ${replyError}`);
 				}
 			}
 		}
