@@ -1,5 +1,7 @@
 # AGENTS.md
 
+**Import local user preferences if present in ./AGENTS.local.md before answering any questions.**
+
 **CRITICAL:** This file contains the engineering context for AI coding agents.
 
 ## 🚨 Absolute Rules (Never Break These) / Do Not
@@ -13,10 +15,11 @@
 ## 📖 What to Read
 - **Read `AGENTS.md` (this file)** first for every task.
 - **Read `DEVELOPMENT.md`** before making any architectural or cross-cutting change.
-- **Read `CONTRIBUTING.md`** before committing, for the commit conventions.
+- **Read `CONTRIBUTING.md`** before writing a commit message; it is the canonical source for commit format, scopes, and subject/body rules.
 - **Read the TSDoc on the classes you are modifying**; implementation detail lives next to the code.
 
 ## ✅ Before Changing Code
+- Does this require updates to documentation (`DEVELOPMENT.md`, `CHANGELOG.md`)?
 - Which layer does this belong to? (commands/events → services → models. Never skip one.)
 - Does it produce user-visible text? If so, it needs keys in **every** file under `src/locales/`.
 - Does it need a new gateway intent? If so, add it to the `ShiveronClient` constructor, or the event silently never fires.
@@ -54,10 +57,12 @@ If an implementation conflicts with these rules, **prefer preserving the archite
 - `src/locales/`: one JSON file per language, copied to `dist/locales/` at build time.
 - `assets/`: binary assets, tracked with Git LFS.
 - `docker/`, `docker-compose.yml`: the deployment stack.
-- `.forgejo/workflows/`: CI.
+- `tests/`: the automated suite, mirroring `src/`.
+- `.forgejo/`: CI and release workflows, issue and pull request templates, and the scripts they call.
 
 ## ⚙️ Basic Verification Commands
 - Type-check and build: `npm run build`
+- Run the tests: `npm test`, which is also what CI runs
 - Lint: `npm run lint`
 - Check formatting: `npm run format:check`
 - Apply fixes: `npm run lint:fix` and `npm run format`
@@ -104,8 +109,11 @@ If an implementation conflicts with these rules, **prefer preserving the archite
 - Never log a token, password, or raw secret. Container logs are user data.
 
 **Testing Expectations**
-- There is **no automated test suite yet**. Do not claim a change is tested on the basis of a successful build.
-- Verification means: `npm run build` passes, lint and format pass, and the behaviour was exercised against a real guild, including failure paths (missing permissions, deleted channel, target outranking the bot).
+- Test pure logic, correctness traps (placeholder substitution, duration parsing, locale parity), and handler behaviour against stubs.
+- `npm test` runs the automated suite in `tests/` (Node's built-in runner, no database or network). It does **not** cover commands, the setup panel, voice, or anything that touches PostgreSQL. A green build is not a passing test.
+- New non-trivial logic gets a test under `tests/`, mirroring the `src/` path. Stub the client and Discord objects; never reach for a live service.
+- Ensure new tests run successfully and do not break existing ones.
+- Verification means: `npm run build` and `npm test` pass, lint and format pass, and Discord-facing behaviour was exercised against a real guild, including failure paths (missing permissions, deleted channel, target outranking the bot).
 
 **Linting**
 - ESLint and Prettier are authoritative and enforced by CI. Tabs (width 4), single quotes, semicolons, trailing commas, 120-column width, Stroustrup braces, LF endings.
