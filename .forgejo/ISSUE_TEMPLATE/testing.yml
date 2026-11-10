@@ -1,0 +1,32 @@
+name: Testing Task
+description: Missing test coverage or testing infrastructure
+title: '[Testing] '
+labels: ['Kind/Testing']
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Use this template to report missing test coverage or propose improvements to the testing infrastructure.
+    - type: textarea
+      id: description
+      attributes:
+          label: Testing Issue Description
+          description: What needs to be tested, or how can the testing infrastructure be improved?
+      validations:
+          required: true
+    - type: dropdown
+      id: scope
+      attributes:
+          label: Scope of Changes
+          description: What parts of Shiveron are primarily affected?
+          multiple: true
+          options:
+              - commands
+              - events
+              - services
+              - models
+              - core
+              - utils
+              - locales
+              - docker
+              - repo

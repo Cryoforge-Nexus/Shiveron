@@ -1,0 +1,44 @@
+name: Feature Request
+description: Suggest an idea for Shiveron
+title: '[Feature] '
+labels: ['Kind/Feature']
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Thanks for your interest in improving Shiveron! Describe your feature request below.
+    - type: textarea
+      id: problem
+      attributes:
+          label: Is your feature request related to a problem?
+          description: A clear and concise description of the problem. Ex. I am always frustrated when [...]
+      validations:
+          required: true
+    - type: textarea
+      id: solution
+      attributes:
+          label: Proposed Solution
+          description: What should happen? Describe it from the point of view of a member or a moderator using the bot.
+      validations:
+          required: true
+    - type: textarea
+      id: alternatives
+      attributes:
+          label: Alternatives Considered
+          description: Any alternative solutions or features you have considered.
+    - type: dropdown
+      id: scope
+      attributes:
+          label: Scope of Changes
+          description: What parts of Shiveron are primarily affected?
+          multiple: true
+          options:
+              - commands
+              - events
+              - services
+              - models
+              - core
+              - utils
+              - locales
+              - docker
+              - repo

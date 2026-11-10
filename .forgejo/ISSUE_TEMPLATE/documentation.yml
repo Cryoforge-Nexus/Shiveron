@@ -1,0 +1,38 @@
+name: Documentation Update
+description: Suggest an improvement or report a mistake in the documentation
+title: '[Docs] '
+labels: ['Kind/Documentation']
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Thanks for helping improve the Shiveron documentation!
+    - type: textarea
+      id: issue
+      attributes:
+          label: Description of the Documentation Issue
+          description: Describe what is missing, unclear or incorrect.
+          placeholder: e.g. The setup instructions in DEVELOPMENT.md are missing step X.
+      validations:
+          required: true
+    - type: textarea
+      id: proposed_change
+      attributes:
+          label: Proposed Change (Optional)
+          description: If you know what the documentation should say, suggest it here.
+    - type: dropdown
+      id: scope
+      attributes:
+          label: Scope of Changes
+          description: What parts of Shiveron are primarily affected?
+          multiple: true
+          options:
+              - commands
+              - events
+              - services
+              - models
+              - core
+              - utils
+              - locales
+              - docker
+              - repo

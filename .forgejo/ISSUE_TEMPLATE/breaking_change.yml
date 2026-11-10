@@ -1,0 +1,46 @@
+name: Breaking Change Proposal
+description: Propose a change that will not be backward compatible
+title: '[Breaking] '
+labels: ['Compat/Breaking']
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Describe the breaking change you are proposing. Breaking changes need careful consideration, especially when they touch the database schema, slash command names and options, or locale keys.
+    - type: textarea
+      id: description
+      attributes:
+          label: Description of the Breaking Change
+          description: What is the change and why is it necessary?
+      validations:
+          required: true
+    - type: textarea
+      id: impact
+      attributes:
+          label: Impact Analysis
+          description: 'What will break? (e.g. stored guild settings, a column that the automatic schema sync would drop, slash commands that change shape, self-hosted configuration)'
+      validations:
+          required: true
+    - type: textarea
+      id: migration
+      attributes:
+          label: Migration Path
+          description: How should operators and users adapt to this change?
+      validations:
+          required: true
+    - type: dropdown
+      id: scope
+      attributes:
+          label: Scope of Changes
+          description: What parts of Shiveron are primarily affected?
+          multiple: true
+          options:
+              - commands
+              - events
+              - services
+              - models
+              - core
+              - utils
+              - locales
+              - docker
+              - repo

@@ -1,0 +1,39 @@
+name: Enhancement
+description: Improve existing functionality
+title: '[Enhancement] '
+labels: ['Kind/Enhancement']
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Use this form to suggest improvements to existing features. For an entirely new feature, use the Feature Request form.
+    - type: textarea
+      id: current_behavior
+      attributes:
+          label: Current Behavior
+          description: How does the feature work today?
+      validations:
+          required: true
+    - type: textarea
+      id: proposed_improvement
+      attributes:
+          label: Proposed Improvement
+          description: What should change, and what is the expected outcome?
+      validations:
+          required: true
+    - type: dropdown
+      id: scope
+      attributes:
+          label: Scope of Changes
+          description: What parts of Shiveron are primarily affected?
+          multiple: true
+          options:
+              - commands
+              - events
+              - services
+              - models
+              - core
+              - utils
+              - locales
+              - docker
+              - repo

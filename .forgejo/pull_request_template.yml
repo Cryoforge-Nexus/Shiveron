@@ -1,0 +1,76 @@
+name: Pull Request
+description: Submit a pull request to Shiveron
+title: ''
+labels: []
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Thanks for your pull request! Please ensure you have branched from `dev` and read `CONTRIBUTING.md`.
+    - type: textarea
+      id: what_it_does
+      attributes:
+          label: What does this PR do?
+          description: A summary of the changes you have made (e.g. added a slowmode command, fixed the voice lock release).
+      validations:
+          required: true
+    - type: textarea
+      id: why_needed
+      attributes:
+          label: Why is this change necessary?
+          description: Explain the problem it solves or the motivation behind it.
+      validations:
+          required: true
+    - type: dropdown
+      id: scope
+      attributes:
+          label: Scope of Changes
+          description: What parts of Shiveron are primarily affected by this change?
+          multiple: true
+          options:
+              - commands
+              - events
+              - services
+              - models
+              - core
+              - utils
+              - locales
+              - docker
+              - repo
+      validations:
+          required: true
+    - type: textarea
+      id: testing
+      attributes:
+          label: Testing
+          description: |
+              Describe how you verified the change: which automated tests cover it, and what you exercised against a real guild, including failure paths (missing permissions, deleted channel, target outranking the bot).
+      validations:
+          required: true
+    - type: textarea
+      id: additional_context
+      attributes:
+          label: Additional Context
+          description: |
+              Anything reviewers should know about layering, database schema changes (`sync({ alter: true })`), new gateway intents, locale keys, or backward compatibility.
+    - type: textarea
+      id: related_issues
+      attributes:
+          label: Related Issues
+          description: Link related issues, discussions or PRs (e.g. "Fixes #123").
+    - type: checkboxes
+      id: checklist
+      attributes:
+          label: Checklist
+          description: Please verify the following before submitting.
+          options:
+              - label: I have branched from `dev` (or a feature branch off `dev`) and my PR targets `dev`.
+                required: true
+              - label: I have kept my changes focused on a single concept.
+                required: true
+              - label: Every new user-facing string has a key in every file under `src/locales/`.
+                required: false
+              - label: I have added or updated documentation (TSDoc comments, `DEVELOPMENT.md`) where necessary.
+                required: false
+              - label: I have run `npm run build`, `npm test`, `npm run lint` and `npm run format:check`, and described any manual testing above.
+                required: true
