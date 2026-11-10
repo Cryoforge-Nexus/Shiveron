@@ -203,4 +203,11 @@ npm run format
 
 ### Testing
 
-There is no automated test suite yet. Until there is, "tested" means the change was exercised against a real Discord guild, including its failure paths (missing permissions, deleted channel, target user outranking the bot). Say so explicitly in the pull request description.
+`npm test` compiles `src/` and `tests/` into `dist-test/` (the shipped `dist/` is untouched) and runs the result on Node's built-in test runner. CI runs it on every pull request and every push to `dev`.
+
+- **Layout:** `tests/` mirrors `src/`, one `<Name>.test.ts` per module. Shared stubs live in `tests/helpers.ts`.
+- **What is stubbed:** the Discord client, messages, reactions and users are plain objects cast to the type the handler expects, and `fetch` is replaced for `LibreTranslateService`. Nothing opens a socket.
+- **What is not covered:** slash commands, the setup panel, voice channels, and every service that reads or writes PostgreSQL. Those have no stub-friendly seam yet.
+- **Locales:** `tests/core/locales.test.ts` fails when a locale lacks a key `en.json` has, has an extra one, or uses different `${placeholders}`.
+
+Passing tests do not mean a Discord feature works. "Tested" for such a change also means it was exercised against a real guild, including its failure paths (missing permissions, deleted channel, target user outranking the bot). Say so explicitly in the pull request description.

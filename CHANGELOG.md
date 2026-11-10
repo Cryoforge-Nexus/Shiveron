@@ -5,6 +5,9 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 ## [Unreleased]
 
 ### Added
+- Automated tests (`npm test`) for the text utilities, locale parity, `I18N`, `LibreTranslateService` and the message and reaction handlers, run by CI on every pull request and push to `dev`
+- CI checks that every commit in a pull request follows the Conventional Commits format, and cancels a superseded pull request run
+- Issue forms (bug report, feature request, enhancement, documentation, testing, breaking change) and a pull request form, each with a "Scope of Changes" field. A workflow turns the ticked scopes into `scope/<name>` labels. Blank issues are disabled, and the issue chooser links to `SECURITY.md`
 - LibreTranslate reachability is checked at startup and reported in the logs, instead of only failing at the first translation
 - LibreTranslate timings are logged at `debug` level, so slow translations can be attributed to the backend rather than guessed at
 - `LT_THREADS` and `LT_LOAD_ONLY` in `.env.example`, to tune how many requests LibreTranslate serves at once and which language models it loads. `linux_setup_and_run.sh` prompts for both
@@ -28,6 +31,9 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 - Issue and pull request numbers in commits predating the migration refer to the archived GitHub tracker. History was not rewritten; `CONTRIBUTING.md` explains how to resolve them
 
 ### Fixed
+- A localized string could be corrupted when a substituted value (a username, for instance) contained another `${placeholder}`; substitution is now a single pass
+- Duration arguments such as `1.5h` or `1e3h` were silently read as `1h`; they are now rejected as invalid
+- A command failure on an expired interaction surfaced as an unhandled rejection instead of being logged
 - Auto-translation reply not being awaited, so a failed reply surfaced as an unhandled rejection instead of being logged
 - Setup panel throwing instead of stopping cleanly when the join, leave or ban message prompt timed out
 - LibreTranslate requests had no timeout, so an unresponsive backend held a message handler open for minutes rather than failing and logging

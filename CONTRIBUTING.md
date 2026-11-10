@@ -58,6 +58,21 @@ npm run format
 
 The conventions behind those rules are documented in [DEVELOPMENT.md](DEVELOPMENT.md#code-style). Keep changes focused: one feature or fix per pull request stays easy to review.
 
+## Continuous integration
+
+Every pull request, and every push to `dev`, runs the workflows in `.forgejo/workflows/`:
+
+- **Lint & Format**: `npm run lint` and `npm run format:check`.
+- **TypeScript Build & Test**: `npm run build` and `npm test`.
+- **Dependency Audit**: registry signature verification, and `npm audit` at the `high` level.
+- **Docker Image Build**: builds the image without publishing it.
+- **Commit Message Lint** (pull requests only): every commit must follow the [commit conventions](#commit-conventions) below.
+- **LFS Pointer Guard**: a tracked binary must be stored as a Git LFS pointer.
+
+A pull request is merged only when all of them pass. A new pull request run cancels the previous one for the same branch. Pushing a `v*` tag publishes a release from the matching `CHANGELOG.md` section.
+
+When an issue or a pull request is opened, a further workflow reads its "Scope of Changes" field and adds the matching `scope/<name>` labels.
+
 ## Commit conventions
 
 Shiveron uses [Conventional Commits](https://www.conventionalcommits.org/) with a scope naming the area you touched.
@@ -96,12 +111,12 @@ Before opening a pull request:
 1. **Verify** the change is actually present and correct in your working tree, with `git diff`. Do not assume.
 2. **Run the linter and formatter**: `npm run lint` and `npm run format:check`.
 3. **Build it**: `npm run build` must succeed. TypeScript runs in strict mode, so a type error is a real error, not a nuisance to work around.
-4. **Test it against a real guild.** Discord behaviour, permissions, and gateway intents are not covered by static checks, and there is no automated test suite yet. Exercise the failure paths too: missing permissions, deleted channel, target user outranking the bot.
+4. **Run the tests and try it against a real guild.** `npm test` must pass, and new logic needs a test beside the existing ones in `tests/`. The suite stubs Discord, so permissions and gateway intents still only fail at runtime. Exercise the failure paths too: missing permissions, deleted channel, target user outranking the bot.
 5. **Describe the change**: what it does, why it is needed, and any design decision you made. Link related issues, and state how you tested it.
 
 ## Reporting issues
 
-Open an issue [on Forgejo](https://git.cryoforgenexus.com/Shiveron/shiveron/issues) with as much detail as you can give: what happened, what you expected, how to reproduce it, and which version you are running.
+Open an issue [on Forgejo](https://git.cryoforgenexus.com/Shiveron/shiveron/issues) and pick the template that fits: bug report, feature request, enhancement, documentation, testing task, or breaking change proposal. Give as much detail as you can: what happened, what you expected, how to reproduce it, and which version you are running. Tick every area the issue touches under "Scope of Changes", since that field drives the automatic labels.
 
 For anything security-related, do **not** open a public issue. Follow [SECURITY.md](SECURITY.md) instead.
 
