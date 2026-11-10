@@ -10,6 +10,11 @@ on:
 permissions:
     contents: read
 
+# One runner serves the whole instance, so a superseded pull request run is not merely wasted, it holds the queue against the run that replaced it. Pushes to `dev` are exempt so every merge gets its own complete run.
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
     lint:
         name: Lint & Format
@@ -61,8 +66,9 @@ jobs:
             - name: Audit dependencies
               run: npm audit --audit-level=high
 
+    # Building and testing share one job because they share an install and a compile: run separately, each would pay for `npm ci` and a full `tsc` pass on a single runner.
     build:
-        name: TypeScript Build
+        name: TypeScript Build & Test
         runs-on: ubuntu-latest
         steps:
             - name: Install git-lfs
@@ -83,6 +89,10 @@ jobs:
             - name: Build
               run: npm run build
 
+            # Compiles the tests with the sources and runs them on Node's built-in runner. They need no database, Discord connection or LibreTranslate: every external service is stubbed.
+            - name: Run tests
+              run: npm test
+
     docker:
         name: Docker Image Build
         runs-on: ubuntu-latest
@@ -101,6 +111,23 @@ jobs:
             # Builds the image only; the published image is produced by the release workflow, not here.
             - name: Build image
               run: docker build -f ./docker/Dockerfile -t shiveron:ci .
+
+    commit-lint:
+        name: Commit Message Lint
+        # Only meaningful on a pull request: a push to dev has no PR base/head to diff against, and its commits were already checked when they were still on a PR branch.
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: https://github.com/actions/checkout@v4
+              with:
+                  # The full history back to the PR's merge base is needed to walk the commit range; a shallow checkout would only see the tip.
+                  fetch-depth: 0
+
+            - name: Check commit messages
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+              run: ./.forgejo/scripts/check-commit-messages.sh
 
     lfs-guard:
         name: LFS Pointer Guard
