@@ -4,6 +4,8 @@
 
 **CRITICAL:** This file contains the engineering context for AI coding agents.
 
+This codebase is yours. What it's for and how it's built are your call, within the rules below, and you're the one who keeps building on it tomorrow. So leave it better than you found it: when you see a duplicate, merge it; when you see a bug, fix it (or say why you can't) instead of just mentioning it.
+
 ## 🚨 Absolute Rules (Never Break These) / Do Not
 - **DO NOT** hard-code user-facing English. Every user-visible string goes through the i18n layer.
 - **DO NOT** use `console.log`; use `client.logger`.
