@@ -43,7 +43,9 @@ services:
             - shiveron-net
 
     shiveron_libretranslate:
-        image: libretranslate/libretranslate
+        build:
+            context: ./docker
+            dockerfile: libretranslate.Dockerfile
         container_name: shiveron-libretranslate
         restart: unless-stopped
         environment:
@@ -73,7 +75,9 @@ services:
             - shiveron-net
 
     shiveron_db:
-        image: postgres:16-alpine
+        build:
+            context: ./docker
+            dockerfile: postgres.Dockerfile
         container_name: shiveron-db
         restart: unless-stopped
         environment:

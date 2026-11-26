@@ -6,7 +6,10 @@
 # docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 services:
     shiveron_libretranslate:
-        image: libretranslate/libretranslate:latest-cuda
+        build:
+            args:
+                BASE_IMAGE: libretranslate/libretranslate:v1.10.0-cuda
+                RUNTIME_USER: root
         environment:
             # Argos reads this to select the inference device. The CUDA image sets it already; naming it here keeps the override self-describing and guards against a base-image change.
             ARGOS_DEVICE_TYPE: cuda
