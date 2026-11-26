@@ -1,6 +1,6 @@
 import { OverwriteType, PermissionFlagsBits } from 'discord.js';
-import { TempVoice } from '../../models/TempVoice.js';
-import { VoiceACL } from '../../models/VoiceACL.js';
+import type { TempVoice } from '../../models/TempVoice.js';
+import type { VoiceACL } from '../../models/VoiceACL.js';
 
 /** A single permission override entry, in the shape discord.js accepts when creating or updating a channel. */
 export interface VoicePermissionOverwrite {

@@ -149,21 +149,21 @@ export default class InfractionCommand extends BaseCommand {
 
 			for (let i = 0; i < infractionList.length; i++) {
 				const row = infractionList[i]!;
-				const infractionDate = new Date(row.get('createdAt'));
+				const infractionDate = new Date(row.createdAt);
 
 				let stringValue = t('command.infraction.list.embed.row_main', {
-					infractionId: row.get('id'),
-					type: row.get('type'),
-					enforcerId: await interaction.guild!.members.fetch(row.get('enforcerId')),
+					infractionId: row.id,
+					type: row.type,
+					enforcerId: await interaction.guild!.members.fetch(row.enforcerId),
 				});
 
-				if (row.get('ended') == false) {
+				if (row.ended === false && row.endDate) {
 					stringValue += t('command.infraction.list.embed.row_expiration', {
-						endDate: time(row.get('endDate')!, 'R'),
+						endDate: time(row.endDate, 'R'),
 					});
 				}
-				if (row.get('reason')) {
-					stringValue += `\n\`\`\`\n${row.get('reason')}\n\`\`\``;
+				if (row.reason) {
+					stringValue += `\n\`\`\`\n${row.reason}\n\`\`\``;
 				} else {
 					stringValue += t('command.infraction.list.embed.row_no_reason');
 				}

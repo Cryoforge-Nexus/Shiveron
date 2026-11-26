@@ -1,8 +1,11 @@
 import { GuildMember } from 'discord.js';
-import { TempVoice } from '../models/TempVoice.js';
-import { VoiceACL } from '../models/VoiceACL.js';
-import { ShiveronLogger } from '../core/ShiveronLogger.js';
+import type { TempVoice } from '../models/TempVoice.js';
+import type { VoiceACL } from '../models/VoiceACL.js';
+import type { Pool } from 'pg';
+import { updateRow } from '../core/Database.js';
+import type { ShiveronLogger } from '../core/ShiveronLogger.js';
 
+/** Record key and fields accepted by temporary voice updates. */
 export interface CreateTempVoiceData {
 	guildId: string;
 	ownerId: string;
@@ -17,14 +20,30 @@ export interface CreateTempVoiceData {
 	successorIds?: string[];
 }
 
+const writableVoiceFields = [
+	'channelId',
+	'channelControlMessageId',
+	'channelName',
+	'soundBoardEnabled',
+	'streamsEnabled',
+	'activitiesEnabled',
+	'privateChannel',
+	'messagesToKeep',
+	'successorIds',
+] as const;
+
 /** Handles all database operations for temporary voice channels and their access control lists. */
 export class VoiceService {
 	private logger: ShiveronLogger;
 
 	/**
+	 * @param pool - PostgreSQL connection pool.
 	 * @param logger - Logger instance used to report operations and errors.
 	 */
-	public constructor(logger: ShiveronLogger) {
+	public constructor(
+		private readonly pool: Pool,
+		logger: ShiveronLogger,
+	) {
 		this.logger = logger;
 	}
 
@@ -39,33 +58,22 @@ export class VoiceService {
 		owner: GuildMember,
 	): Promise<{ tempVoice: TempVoice; voiceACL: VoiceACL[]; created: boolean }> {
 		try {
-			const [tempVoice, created] = await TempVoice.findOrCreate({
-				where: {
-					guildId,
-					ownerId: owner.id,
-				},
-				defaults: {
-					guildId,
-					ownerId: owner.id,
-					channelId: null,
-					channelControlMessageId: null,
-					channelName: owner.displayName,
-					soundBoardEnabled: true,
-					streamsEnabled: true,
-					activitiesEnabled: true,
-					privateChannel: false,
-					messagesToKeep: 5,
-					successorIds: [],
-				},
-			});
-
-			const voiceACL = await this.getVoiceACLForTempVoice(guildId, owner.id);
-
-			if (created) {
-				this.logger.debug(`Created settings for temp voice for guild ${guildId} and user ${owner.id}.`);
+			for (;;) {
+				const { rows } = await this.pool.query<TempVoice>(
+					`INSERT INTO "tempVoice"
+						("guildId", "ownerId", "channelName", "soundBoardEnabled", "streamsEnabled", "activitiesEnabled", "createdAt", "updatedAt")
+					VALUES ($1, $2, $3, true, true, true, now(), now())
+					ON CONFLICT ("guildId", "ownerId") DO NOTHING RETURNING *`,
+					[guildId, owner.id, owner.displayName],
+				);
+				const inserted = rows[0];
+				const tempVoice = inserted ?? (await this.getTempVoiceByPK(guildId, owner.id));
+				if (!tempVoice) continue;
+				const voiceACL = await this.getVoiceACLForTempVoice(guildId, owner.id);
+				if (inserted)
+					this.logger.debug(`Created settings temp voice for guild ${guildId} and user ${owner.id}.`);
+				return { tempVoice, voiceACL, created: inserted !== undefined };
 			}
-
-			return { tempVoice, voiceACL, created };
 		} catch (error) {
 			this.logger.error(`Failed to create / get temp voice for guild ${guildId} and user ${owner.id}.`);
 			throw error;
@@ -79,7 +87,11 @@ export class VoiceService {
 	 * @returns The TempVoice instance, or `null` if not found.
 	 */
 	public async findTempVoiceInGuild(guildId: string, channelId: string): Promise<TempVoice | null> {
-		return TempVoice.findOne({ where: { guildId, channelId } });
+		const { rows } = await this.pool.query<TempVoice>(
+			'SELECT * FROM "tempVoice" WHERE "guildId" = $1 AND "channelId" = $2 LIMIT 1',
+			[guildId, channelId],
+		);
+		return rows[0] ?? null;
 	}
 
 	/**
@@ -89,7 +101,11 @@ export class VoiceService {
 	 * @returns The TempVoice instance, or `null` if not found.
 	 */
 	public async getTempVoiceByPK(guildId: string, ownerId: string): Promise<TempVoice | null> {
-		return TempVoice.findOne({ where: { guildId, ownerId } });
+		const { rows } = await this.pool.query<TempVoice>(
+			'SELECT * FROM "tempVoice" WHERE "guildId" = $1 AND "ownerId" = $2 LIMIT 1',
+			[guildId, ownerId],
+		);
+		return rows[0] ?? null;
 	}
 
 	/**
@@ -98,7 +114,10 @@ export class VoiceService {
 	 * @returns The TempVoice instance, or `null` if not found.
 	 */
 	public async getTempVoiceByChannelId(channelId: string): Promise<TempVoice | null> {
-		return TempVoice.findOne({ where: { channelId } });
+		const { rows } = await this.pool.query<TempVoice>('SELECT * FROM "tempVoice" WHERE "channelId" = $1 LIMIT 1', [
+			channelId,
+		]);
+		return rows[0] ?? null;
 	}
 
 	/**
@@ -108,21 +127,12 @@ export class VoiceService {
 	 * @returns `true` if the TempVoice record was deleted, `false` if it was not found.
 	 */
 	public async deleteTempVoice(guildId: string, ownerId: string): Promise<boolean> {
-		const tempVoiceDeleted = await TempVoice.destroy({
-			where: {
-				guildId,
-				ownerId,
-			},
-		});
-
-		await VoiceACL.destroy({
-			where: {
-				guildId,
-				ownerId,
-			},
-		});
-
-		return tempVoiceDeleted > 0;
+		const { rowCount } = await this.pool.query(
+			`WITH removed_access AS (DELETE FROM "voiceACL" WHERE "guildId" = $1 AND "ownerId" = $2)
+			DELETE FROM "tempVoice" WHERE "guildId" = $1 AND "ownerId" = $2`,
+			[guildId, ownerId],
+		);
+		return Boolean(rowCount);
 	}
 
 	/**
@@ -132,14 +142,13 @@ export class VoiceService {
 	 */
 	public async updateTempVoice(updates: CreateTempVoiceData): Promise<TempVoice | null> {
 		try {
-			const [affectedCount] = await TempVoice.update(updates, {
-				where: { guildId: updates.guildId, ownerId: updates.ownerId },
-			});
-			if (affectedCount == 0) {
-				return null;
-			}
-			const tempVoice = await this.getTempVoiceByPK(updates.guildId, updates.ownerId);
-			return tempVoice;
+			return await updateRow<TempVoice, CreateTempVoiceData>(
+				this.pool,
+				'tempVoice',
+				{ guildId: updates.guildId, ownerId: updates.ownerId },
+				writableVoiceFields,
+				updates,
+			);
 		} catch (error) {
 			this.logger.error(
 				`Failed to update temp voice with guild id ${updates.guildId} and owner id ${updates.ownerId}.`,
@@ -163,15 +172,14 @@ export class VoiceService {
 		hasAccess: boolean,
 	): Promise<VoiceACL | null> {
 		try {
-			const [voiceACL, created] = await VoiceACL.findOrCreate({
-				where: { guildId, ownerId, memberId },
-				defaults: { guildId, ownerId, memberId, hasAccess },
-			});
-
-			if (!created) {
-				return this.updateVoiceACL(guildId, ownerId, memberId, hasAccess);
-			}
-			return voiceACL;
+			const { rows } = await this.pool.query<VoiceACL>(
+				`INSERT INTO "voiceACL" ("guildId", "ownerId", "memberId", "hasAccess", "createdAt", "updatedAt")
+				VALUES ($1, $2, $3, $4, now(), now())
+				ON CONFLICT ("guildId", "ownerId", "memberId") DO UPDATE SET "hasAccess" = excluded."hasAccess", "updatedAt" = now()
+				RETURNING *`,
+				[guildId, ownerId, memberId, hasAccess],
+			);
+			return rows[0] ?? null;
 		} catch (error) {
 			this.logger.error('Failed to create new VoiceACL');
 			throw error;
@@ -184,9 +192,11 @@ export class VoiceService {
 	 * @param ownerId - The Discord user ID of the channel owner.
 	 */
 	public async getVoiceACLForTempVoice(guildId: string, ownerId: string): Promise<VoiceACL[]> {
-		return VoiceACL.findAll({
-			where: { guildId, ownerId },
-		});
+		const { rows } = await this.pool.query<VoiceACL>(
+			'SELECT * FROM "voiceACL" WHERE "guildId" = $1 AND "ownerId" = $2',
+			[guildId, ownerId],
+		);
+		return rows;
 	}
 
 	/**
@@ -197,7 +207,11 @@ export class VoiceService {
 	 * @returns The VoiceACL instance, or `null` if not found.
 	 */
 	public async getVoiceACL(guildId: string, ownerId: string, memberId: string): Promise<VoiceACL | null> {
-		return VoiceACL.findOne({ where: { guildId, ownerId, memberId } });
+		const { rows } = await this.pool.query<VoiceACL>(
+			'SELECT * FROM "voiceACL" WHERE "guildId" = $1 AND "ownerId" = $2 AND "memberId" = $3',
+			[guildId, ownerId, memberId],
+		);
+		return rows[0] ?? null;
 	}
 
 	/**
@@ -215,12 +229,11 @@ export class VoiceService {
 		hasAccess: boolean,
 	): Promise<VoiceACL | null> {
 		try {
-			const [affectedCount] = await VoiceACL.update({ hasAccess }, { where: { guildId, ownerId, memberId } });
-
-			if (affectedCount == 0) {
-				return null;
-			}
-			return this.getVoiceACL(guildId, ownerId, memberId);
+			const { rows } = await this.pool.query<VoiceACL>(
+				'UPDATE "voiceACL" SET "hasAccess" = $4, "updatedAt" = now() WHERE "guildId" = $1 AND "ownerId" = $2 AND "memberId" = $3 RETURNING *',
+				[guildId, ownerId, memberId, hasAccess],
+			);
+			return rows[0] ?? null;
 		} catch (error) {
 			this.logger.error(
 				`Failed to update voice access list with guild id ${guildId}, owner id ${ownerId} and member id ${memberId}.`,
@@ -237,7 +250,10 @@ export class VoiceService {
 	 * @returns `true` if the entry was deleted, `false` if it was not found.
 	 */
 	public async deleteVoiceACL(guildId: string, ownerId: string, memberId: string): Promise<boolean> {
-		const affectedCount = await VoiceACL.destroy({ where: { guildId, ownerId, memberId } });
-		return affectedCount > 0;
+		const { rowCount } = await this.pool.query(
+			'DELETE FROM "voiceACL" WHERE "guildId" = $1 AND "ownerId" = $2 AND "memberId" = $3',
+			[guildId, ownerId, memberId],
+		);
+		return Boolean(rowCount);
 	}
 }

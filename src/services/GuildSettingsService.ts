@@ -1,25 +1,31 @@
-import { GuildSettings } from '../models/GuildSettings.js';
-import { ShiveronLogger } from '../core/ShiveronLogger.js';
+import type { GuildSettings } from '../models/GuildSettings.js';
+import type { Pool } from 'pg';
+import { updateRow } from '../core/Database.js';
+import type { ShiveronLogger } from '../core/ShiveronLogger.js';
 
-export interface CreateGuildSettingsData {
+/** Guild settings fields accepted by an update. */
+export interface CreateGuildSettingsData extends Partial<Omit<GuildSettings, 'guildId' | 'createdAt' | 'updatedAt'>> {
 	guildId: string;
-	joinChannelId?: string | null;
-	joinMessage?: string | null;
-	leaveChannelId?: string | null;
-	leaveMessage?: string | null;
-	logsChannelId?: string | null;
-	tempChannelId?: string | null;
-	maxWarnings?: number | null;
-	lang?: string;
-	autoTranslate?: boolean;
-	autoTranslateBlacklist?: string[] | null;
-	autoTranslateUserBlacklist?: string[] | null;
-	autoTranslateRoleBlacklist?: string[] | null;
-	boostChannelId?: string | null;
-	boostMessage?: string | null;
-	banChannelId?: string | null;
-	banMessage?: string | null;
 }
+
+const writableSettings = [
+	'joinChannelId',
+	'joinMessage',
+	'leaveChannelId',
+	'leaveMessage',
+	'logsChannelId',
+	'tempChannelId',
+	'maxWarnings',
+	'lang',
+	'autoTranslate',
+	'autoTranslateBlacklist',
+	'autoTranslateUserBlacklist',
+	'autoTranslateRoleBlacklist',
+	'boostChannelId',
+	'boostMessage',
+	'banChannelId',
+	'banMessage',
+] as const;
 
 /**
  * Handles all database operations related to per-guild settings.
@@ -31,9 +37,13 @@ export class GuildSettingsService {
 	private cache = new Map<string, GuildSettings>();
 
 	/**
+	 * @param pool - PostgreSQL connection pool.
 	 * @param logger - Logger instance used to report operations and errors.
 	 */
-	public constructor(logger: ShiveronLogger) {
+	public constructor(
+		private readonly pool: Pool,
+		logger: ShiveronLogger,
+	) {
 		this.logger = logger;
 	}
 
@@ -49,34 +59,20 @@ export class GuildSettingsService {
 		}
 
 		try {
-			const [settings, created] = await GuildSettings.findOrCreate({
-				where: { guildId },
-				defaults: {
-					guildId,
-					joinChannelId: null,
-					joinMessage: null,
-					leaveChannelId: null,
-					leaveMessage: null,
-					logsChannelId: null,
-					tempChannelId: null,
-					maxWarnings: null,
-					lang: 'en',
-					autoTranslate: false,
-					autoTranslateBlacklist: null,
-					autoTranslateUserBlacklist: null,
-					autoTranslateRoleBlacklist: null,
-					boostChannelId: null,
-					boostMessage: null,
-					banChannelId: null,
-					banMessage: null,
-				},
-			});
-			if (created) {
-				this.logger.debug(`Created settings for guild ${guildId}.`);
+			for (;;) {
+				const { rows } = await this.pool.query<GuildSettings>(
+					'INSERT INTO "guildSettings" ("guildId", "createdAt", "updatedAt") VALUES ($1, now(), now()) ON CONFLICT ("guildId") DO NOTHING RETURNING *',
+					[guildId],
+				);
+				const created = rows[0];
+				if (created) {
+					this.logger.debug(`Created settings for guild ${guildId}.`);
+					this.cache.set(guildId, created);
+					return created;
+				}
+				const existing = await this.getGuildSettingsById(guildId);
+				if (existing) return existing;
 			}
-
-			this.cache.set(guildId, settings);
-			return settings;
 		} catch (error) {
 			this.logger.error(`Failed to create / get settings for guild ${guildId}.`);
 			throw error;
@@ -148,7 +144,10 @@ export class GuildSettingsService {
 			return cached;
 		}
 
-		const settings = await GuildSettings.findOne({ where: { guildId } });
+		const { rows } = await this.pool.query<GuildSettings>('SELECT * FROM "guildSettings" WHERE "guildId" = $1', [
+			guildId,
+		]);
+		const settings = rows[0] ?? null;
 		if (settings) {
 			this.cache.set(guildId, settings);
 		}
@@ -162,11 +161,9 @@ export class GuildSettingsService {
 	 * @returns `true` if a row was deleted, `false` if nothing was found.
 	 */
 	public async deleteGuildSettings(guildId: string): Promise<boolean> {
-		const amountDeleted = await GuildSettings.destroy({
-			where: { guildId },
-		});
+		const { rowCount } = await this.pool.query('DELETE FROM "guildSettings" WHERE "guildId" = $1', [guildId]);
 		this.cache.delete(guildId);
-		return amountDeleted > 0;
+		return Boolean(rowCount);
 	}
 
 	/**
@@ -176,13 +173,16 @@ export class GuildSettingsService {
 	 */
 	public async updateGuildSettings(updates: CreateGuildSettingsData): Promise<GuildSettings | null> {
 		try {
-			const [affectedCount] = await GuildSettings.update(updates, { where: { guildId: updates.guildId } });
+			const settings = await updateRow<GuildSettings, CreateGuildSettingsData>(
+				this.pool,
+				'guildSettings',
+				{ guildId: updates.guildId },
+				writableSettings,
+				updates,
+			);
 			this.cache.delete(updates.guildId);
-			if (affectedCount == 0) {
-				return null;
-			}
-			const guildSettings = await this.getGuildSettingsById(updates.guildId);
-			return guildSettings;
+			if (settings) this.cache.set(updates.guildId, settings);
+			return settings;
 		} catch (error) {
 			this.logger.error(`Failed to update guild settings for guild ${updates.guildId}.`);
 			throw error;

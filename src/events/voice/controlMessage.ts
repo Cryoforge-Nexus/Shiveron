@@ -9,8 +9,8 @@ import {
 	VoiceChannel,
 } from 'discord.js';
 import { type Translator } from '../../core/I18N.js';
-import { TempVoice } from '../../models/TempVoice.js';
-import { VoiceACL } from '../../models/VoiceACL.js';
+import type { TempVoice } from '../../models/TempVoice.js';
+import type { VoiceACL } from '../../models/VoiceACL.js';
 
 /** The rendered parts of a channel control message, ready to be sent or edited into place. */
 export interface ChannelControlMessage {

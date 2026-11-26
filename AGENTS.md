@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Engineering context for AI coding agents working on Shiveron, a Discord bot (TypeScript, discord.js v14, Sequelize on PostgreSQL, Docker Compose).
+Engineering context for AI coding agents working on Shiveron, a Discord bot (TypeScript, discord.js v14, PostgreSQL through node-postgres, Docker Compose).
 
 Personal preferences go in `AGENTS.local.md` (gitignored). Claude Code imports it through `CLAUDE.md` and OpenCode through `opencode.json`; Codex has no imports, so read it first if it exists. Codex's `AGENTS.override.md` would replace this file, not add to it.
 
@@ -24,11 +24,11 @@ When an implementation conflicts with these rules, preserve the architecture ove
 - The TSDoc on the classes you modify: implementation detail lives next to the code.
 
 ## Architecture
-- Layers: commands/events → services → models, never skipping one. Commands and events hold no persistent state. Services own all database and external-API access. Models depend on Sequelize only. `utils/` imports no service or model. `core/` is the framework layer, without feature logic.
+- Layers: commands/events → services → models, never skipping one. Commands and events hold no persistent state. Services own all database and external-API access. Models describe the persisted PostgreSQL rows. `utils/` imports no service or model. `core/` is the framework layer, without feature logic.
 - Prefer, in order: a new file under `src/commands/` or `src/events/`; extending an existing service; touching `src/core/` only when the framework genuinely lacks the capability. No parallel helpers, duplicate service methods or premature generic abstractions. Magic numbers go in `src/utils/constants.ts`.
 - Commands and events are loaded from `dist/` by their default export: a file without one, or a command without `data`, is skipped with only a warning.
 - A new gateway event may need an intent in the `ShiveronClient` constructor, or it silently never fires.
-- `sync({ alter: true })` makes the models the migration: additive changes are safe, a rename drops the old column and its data. Model attributes are declared twice (interface and `init`); keep both in sync, the compiler can't.
+- Schema changes go in a new numbered entry in `src/core/migrations.ts`. Preserve existing stored rows and keep the models in sync.
 - `GuildSettingsService` caches rows and is the only writer of `GuildSettings`; a write elsewhere serves stale settings until restart.
 - `en` is the i18n fallback: a key missing from `en.json` shows the raw key path. Commands get `t` bound to the guild's locale; don't call `I18N` from a command.
 - The logger writes to stdout and stderr only; rotation is the container runtime's job. No file sink.

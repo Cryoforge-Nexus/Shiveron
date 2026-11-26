@@ -16,11 +16,11 @@ Documentation is layered by altitude. Keep content at the layer it belongs to, s
 Shiveron is a single TypeScript package targeting Node.js, built with `tsc` and deployed as a Docker Compose stack. Everything under `src/` compiles to `dist/`, which is what actually runs.
 
 - `src/bot.ts`: entry point. Constructs a `ShiveronClient` and starts it. Deliberately trivial.
-- `src/core/`: the framework layer. `ShiveronClient` (the discord.js client, plus command/event loading and slash-command deployment), `BaseCommand` and `BaseEvent` (the contracts every feature implements), `Database` (Sequelize connection and model init), `I18N` (locale loading and key resolution), `ShiveronLogger` (console and file logging).
+- `src/core/`: the framework layer. `ShiveronClient` (the discord.js client, plus command/event loading and slash-command deployment), `BaseCommand` and `BaseEvent` (the contracts every feature implements), `Database` (PostgreSQL connection and migrations), `I18N` (locale loading and key resolution), `ShiveronLogger` (console and file logging).
 - `src/commands/`: one file per slash command, grouped into subfolders by category (`moderation/`, `setup/`, `utility/`). The subfolder name is organizational only; the loader walks every subfolder.
 - `src/events/`: one file per Discord gateway event handler. A handler that outgrows a single file gets a subfolder named after its feature, holding the modules it delegates to — `voice/` for the temporary voice channels. The event loader reads `dist/events/` without recursing, so these subfolders are never mistaken for handlers.
 - `src/services/`: all database and external-API access. Commands and events call services; they never touch models or `fetch` directly.
-- `src/models/`: Sequelize model definitions, one per table.
+- `src/models/`: Typed PostgreSQL rows, one per table.
 - `src/utils/`: pure helpers with no Discord or database state. `discord/` holds helpers that do take discord.js types but hold no state of their own. A helper with exactly one caller does not belong here; keep it next to the code that uses it until a second caller appears.
 - `src/locales/`: one JSON file per supported language, copied into `dist/locales/` by the build.
 - `assets/`: binary project assets (icon, artwork). Tracked with Git LFS.
@@ -39,7 +39,7 @@ commands / events  →  services  →  models  →  database
 
 - **Commands and events** own Discord interaction handling: parsing options, permission checks, building embeds, replying. They hold no persistent state.
 - **Services** own everything that talks to the outside world: the database and the LibreTranslate API. A service takes a logger in its constructor and returns plain data or model instances.
-- **Models** own the schema. They are Sequelize `Model` subclasses with an `initialize(sequelize)` static, called once from `Database`.
+- **Models** describe the persisted rows. **Services** use parameterized PostgreSQL queries.
 - **Utils** must stay dependency-light. Do not import a service or a model from `src/utils/`.
 
 Never reach past a layer. A command that queries a model directly is the change most likely to be sent back in review.
@@ -86,10 +86,10 @@ Configuration is read through `getConfig(name)` in `src/utils/config.ts`, which 
 
 ## Database
 
-PostgreSQL through Sequelize. `Database.connect()` authenticates, then runs `sync({ alter: true })` and retries every five seconds until the database is reachable, which is what lets the bot container start before Postgres is ready.
+The bot uses node-postgres. Startup retries the database connection every five seconds, then applies pending migrations transactionally. An advisory lock serializes concurrent startups. A migration failure aborts startup so deployment logs show the actual error.
 
 - `sync({ alter: true })` means **the models are the migration**. Adding a column to a model applies it on the next boot. This is convenient and it is also a footgun: renaming a field drops the old column and its data. Treat any destructive schema change as needing a deliberate migration plan, not a model edit.
-- Model files declare their attributes twice, once as a TypeScript interface and once in the Sequelize `init` call. Keep them in sync; the compiler cannot check this for you.
+- Append schema changes to `src/core/migrations.ts` and update the matching row interfaces. The first migration adopts existing tables in place and adds missing guild settings fields. It retains legacy columns, timestamps, and the infraction sequence.
 - Query only from services.
 
 `GuildSettingsService` caches rows in memory, because guild settings are read on nearly every message and every voice state change. The cache is correct only because the service is the sole writer of `GuildSettings`: it invalidates on update and on delete. Writing that table from anywhere else silently serves stale settings until the process restarts. The cache is also per-process, so running more than one bot instance against one database would need it replaced with a shared store.
@@ -143,7 +143,7 @@ The tracked extensions are declared in [`.gitattributes`](.gitattributes) and co
 - [Docker](https://www.docker.com) with Compose, for the full stack
 - [Git LFS](https://git-lfs.com), for the assets
 
-The TypeScript compiler stays on 6.x while the ESLint parser peer range excludes TypeScript 7. Sequelize 6 is the latest stable release and still requires the deprecated `dottie` package. The npm override keeps its `uuid` dependency on a patched CommonJS-compatible major. Remove the override when the ORM updates its dependency.
+The TypeScript compiler stays on 6.x while the ESLint parser peer range excludes TypeScript 7.
 
 Forgejo runs its jobs in Node 26 containers and applies scope labels through its own REST API. The [pinned checkout action](https://github.com/actions/checkout/releases/tag/v7.0.1) is the latest release. Its upstream lockfile still reports a high-severity Undici advisory. Checkout leaves Git credentials out of the repository configuration.
 
@@ -210,6 +210,8 @@ npm run format
 ```
 
 ### Testing
+
+On a disposable PostgreSQL database, set `SHIVERON_TEST_PG=1` and provide the usual `DB_*` environment variables to run the migration and service integration test.
 
 `npm test` compiles `src/` and `tests/` into `dist-test/` (the shipped `dist/` is untouched) and runs the result on Node's built-in test runner. CI runs it on every pull request and every push to `dev`.
 

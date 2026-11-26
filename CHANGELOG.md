@@ -15,6 +15,7 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 - Release workflow: pushing a `v*` tag publishes a Forgejo release whose notes are the matching CHANGELOG section, so the published notes are the ones written by hand
 
 ### Changed
+- Replaced Sequelize with node-postgres and versioned migrations that preserve existing settings, moderation records, and temporary voice data
 - Rebuilt PostgreSQL 16 and the LibreTranslate 1.10.0 CPU and CUDA images with available security updates, including Waitress 3.0.2
 - Updated Node.js to 26 LTS, refreshed the npm dependency tree, and removed the npm CLI from the bot runtime image
 - Forgejo runs npm jobs in Node containers and applies scope labels through its REST API, replacing two actions with high-severity dependency findings

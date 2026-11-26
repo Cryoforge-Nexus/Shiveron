@@ -1,7 +1,7 @@
 import { ChannelType, Guild, GuildChannelManager, GuildMember, VoiceChannel, VoiceState } from 'discord.js';
 import { type Translator } from '../../core/I18N.js';
 import { ShiveronClient } from '../../core/ShiveronClient.js';
-import { GuildSettings } from '../../models/GuildSettings.js';
+import type { GuildSettings } from '../../models/GuildSettings.js';
 import { createChannelControlMessage } from './controlMessage.js';
 import { buildUserVoicePermissions } from './permissions.js';
 import { attachControlCollector, createAutoMessageDeletion } from './controls.js';

@@ -26,7 +26,7 @@ import {
 } from 'discord.js';
 import { BaseCommand } from '../../core/BaseCommand.js';
 import { ShiveronClient } from '../../core/ShiveronClient.js';
-import { GuildSettings } from '../../models/GuildSettings.js';
+import type { GuildSettings } from '../../models/GuildSettings.js';
 import { awaitAuthorizedComponentInteraction, awaitAuthorizedMessage } from '../../utils/discord/interactions.js';
 import { INTERACTION_TIMEOUT_MS } from '../../utils/constants.js';
 

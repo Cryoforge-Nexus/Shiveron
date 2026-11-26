@@ -1,59 +1,87 @@
-import { Sequelize } from 'sequelize';
-import { ShiveronLogger } from './ShiveronLogger.js';
-import { GuildSettings } from '../models/GuildSettings.js';
-import { Infraction } from '../models/Infractions.js';
-import { TempVoice } from '../models/TempVoice.js';
-import { VoiceACL } from '../models/VoiceACL.js';
+import { Pool, type QueryResultRow } from 'pg';
+import type { ShiveronLogger } from './ShiveronLogger.js';
 import { getConfig } from '../utils/config.js';
+import { migrations } from './migrations.js';
 
-/** Manages the Sequelize database connection and model initialization. */
+/** Owns the PostgreSQL connection pool and applies schema migrations at startup. */
 export class Database {
-	private sequelize: Sequelize;
-	private logger: ShiveronLogger;
+	public readonly pool = new Pool({
+		database: getConfig('DB_NAME'),
+		user: getConfig('DB_USER'),
+		password: getConfig('DB_PASS'),
+		host: getConfig('DB_HOST'),
+		port: Number(getConfig('DB_PORT')) || 5432,
+		connectionTimeoutMillis: 5000,
+	});
 
-	/**
-	 * Creates the Sequelize instance using environment config and initializes all models.
-	 * @param logger - The logger instance used to report initialization steps.
-	 */
-	public constructor(logger: ShiveronLogger) {
-		this.sequelize = new Sequelize(getConfig('DB_NAME'), getConfig('DB_USER')!, getConfig('DB_PASS')!, {
-			host: getConfig('DB_HOST')!,
-			dialect: 'postgres',
-			logging: false,
-		});
-
-		this.logger = logger;
-
-		GuildSettings.initialize(this.sequelize);
-		this.logger.info('Initialised GuildSettings model.');
-		Infraction.initialize(this.sequelize);
-		this.logger.info('Initialised Infraction model.');
-		TempVoice.initialize(this.sequelize);
-		this.logger.info('Initialised TempVoice model.');
-		VoiceACL.initialize(this.sequelize);
-		this.logger.info('Initialised VoiceACL model.');
+	/** @param logger - Receives database startup and pool errors. */
+	public constructor(private readonly logger: ShiveronLogger) {
+		this.pool.on('error', (error) => this.logger.error(`Database pool error: ${error.message}`));
 	}
 
-	/**
-	 * Attempts to authenticate and sync the database, retrying every 5 seconds on failure. Runs `sync({ alter: true })` to apply any schema changes.
-	 */
+	/** Waits for PostgreSQL to accept connections, then applies pending schema migrations atomically. */
 	public async connect(): Promise<void> {
-		let connectionSuccessful = false;
-		while (!connectionSuccessful) {
-			try {
-				await this.sequelize.authenticate();
-				await this.sequelize.sync({ alter: true });
-				connectionSuccessful = true;
-				this.logger.info('Database connected and synced.');
-			} catch (error) {
-				this.logger.warn(`Database connection failed. Retrying in 5s ... \n${error}`);
-				await new Promise((res) => setTimeout(res, 5000));
+		const client = await this.connectWithRetry();
+		try {
+			await client.query('BEGIN');
+			await client.query('SELECT pg_advisory_xact_lock(2071173037)');
+			await client.query('CREATE TABLE IF NOT EXISTS shiveron_migrations (version integer PRIMARY KEY)');
+			const { rows } = await client.query<{ version: number }>('SELECT version FROM shiveron_migrations');
+			const applied = new Set(rows.map(({ version }) => version));
+			for (const [index, sql] of migrations.entries()) {
+				const version = index + 1;
+				if (applied.has(version)) continue;
+				await client.query(sql);
+				await client.query('INSERT INTO shiveron_migrations (version) VALUES ($1)', [version]);
 			}
+			await client.query('COMMIT');
+			this.logger.info('Database connected and migrations checked.');
+		} catch (error) {
+			await client.query('ROLLBACK').catch(() => undefined);
+			throw error;
+		} finally {
+			client.release();
 		}
 	}
 
-	/** Returns the underlying Sequelize instance for direct use by models. */
-	public getSequelize(): Sequelize {
-		return this.sequelize;
+	private async connectWithRetry() {
+		for (;;) {
+			try {
+				return await this.pool.connect();
+			} catch (error) {
+				this.logger.warn(`Database connection failed. Retrying in 5s ... \n${error}`);
+				await new Promise((resolve) => setTimeout(resolve, 5000));
+			}
+		}
 	}
+}
+
+/**
+ * Updates a row through an explicit allowlist of writable fields and returns its persisted state.
+ * @param pool - The database connection pool.
+ * @param table - The fixed application table name.
+ * @param key - Fixed key columns and their parameterized values.
+ * @param columns - The fixed set of writable column names.
+ * @param patch - Values to update. Undefined fields are omitted and null fields are written as SQL NULL.
+ * @returns The row after the update, or null if the key does not exist.
+ */
+export async function updateRow<Row extends QueryResultRow, Patch extends object>(
+	pool: Pool,
+	table: 'guildSettings' | 'infraction' | 'tempVoice',
+	key: Readonly<Record<string, string | number>>,
+	columns: readonly (keyof Patch & string)[],
+	patch: Patch,
+): Promise<Row | null> {
+	const keys = Object.entries(key);
+	const values: unknown[] = keys.map(([, value]) => value);
+	const where = keys.map(([column], index) => `"${column}" = $${index + 1}`).join(' AND ');
+	const assignments = columns.flatMap((column) => {
+		const value = patch[column];
+		return value === undefined ? [] : [`"${column}" = $${values.push(value)}`];
+	});
+	const sql = assignments.length
+		? `UPDATE "${table}" SET ${assignments.join(', ')}, "updatedAt" = now() WHERE ${where} RETURNING *`
+		: `SELECT * FROM "${table}" WHERE ${where} LIMIT 1`;
+	const { rows } = await pool.query<Row>(sql, values);
+	return rows[0] ?? null;
 }

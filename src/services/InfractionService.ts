@@ -1,9 +1,11 @@
-import { Op } from 'sequelize';
-import { Infraction } from '../models/Infractions.js';
+import type { Infraction } from '../models/Infractions.js';
 import { ModerationAction } from '../utils/discord/moderation.js';
 import { ShiveronClient } from '../core/ShiveronClient.js';
-import { ShiveronLogger } from '../core/ShiveronLogger.js';
+import type { Pool } from 'pg';
+import { updateRow } from '../core/Database.js';
+import type { ShiveronLogger } from '../core/ShiveronLogger.js';
 
+/** Values accepted when logging a moderation action. */
 export interface CreateInfractionData {
 	userId: string;
 	guildId: string;
@@ -14,14 +16,20 @@ export interface CreateInfractionData {
 	ended?: boolean | null;
 }
 
+const writableInfractionFields = ['userId', 'guildId', 'enforcerId', 'type', 'reason', 'endDate', 'ended'] as const;
+
 /** Handles all database operations related to moderation infractions and their expiry lifecycle. */
 export class InfractionService {
 	private logger: ShiveronLogger;
 
 	/**
+	 * @param pool - PostgreSQL connection pool.
 	 * @param logger - Logger instance used to report operations and errors.
 	 */
-	public constructor(logger: ShiveronLogger) {
+	public constructor(
+		private readonly pool: Pool,
+		logger: ShiveronLogger,
+	) {
 		this.logger = logger;
 	}
 
@@ -32,7 +40,20 @@ export class InfractionService {
 	 */
 	public async createInfraction(data: CreateInfractionData): Promise<Infraction> {
 		try {
-			const infraction = await Infraction.create(data);
+			const { rows } = await this.pool.query<Infraction>(
+				'INSERT INTO infraction ("userId", "guildId", "enforcerId", type, reason, "endDate", ended, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now()) RETURNING *',
+				[
+					data.userId,
+					data.guildId,
+					data.enforcerId,
+					data.type,
+					data.reason,
+					data.endDate,
+					data.ended === undefined ? true : data.ended,
+				],
+			);
+			const infraction = rows[0];
+			if (!infraction) throw new Error('Infraction insert returned no row');
 			this.logger.debug(`Created ${data.type} infraction for user ${data.userId} in guild ${data.guildId}.`);
 			return infraction;
 		} catch (error) {
@@ -47,20 +68,18 @@ export class InfractionService {
 	 * @returns The Infraction instance, or `null` if not found.
 	 */
 	public async getInfractionById(id: number): Promise<Infraction | null> {
-		return Infraction.findByPk(id);
+		const { rows } = await this.pool.query<Infraction>('SELECT * FROM infraction WHERE id = $1 LIMIT 1', [id]);
+		return rows[0] ?? null;
 	}
 
 	/**
 	 * Returns all infractions that have an `endDate` in the past and are not yet marked as ended. Used by the periodic expiry check.
 	 */
 	public async getExpiredInfractions(): Promise<Infraction[]> {
-		const now = new Date();
-		return Infraction.findAll({
-			where: {
-				ended: false,
-				endDate: { [Op.lte]: now },
-			},
-		});
+		const { rows } = await this.pool.query<Infraction>(
+			'SELECT * FROM infraction WHERE ended = false AND "endDate" <= now()',
+		);
+		return rows;
 	}
 
 	/**
@@ -69,12 +88,11 @@ export class InfractionService {
 	 * @param guildId - The Discord guild ID.
 	 */
 	public async getUserInfractions(userId: string, guildId: string): Promise<Infraction[]> {
-		return Infraction.findAll({
-			where: {
-				userId: userId,
-				guildId: guildId,
-			},
-		});
+		const { rows } = await this.pool.query<Infraction>(
+			'SELECT * FROM infraction WHERE "userId" = $1 AND "guildId" = $2',
+			[userId, guildId],
+		);
+		return rows;
 	}
 
 	/**
@@ -84,13 +102,11 @@ export class InfractionService {
 	 * @param type - The type of infraction to count (e.g., WARN, BAN).
 	 */
 	public async countUserInfractionsByType(userId: string, guildId: string, type: ModerationAction): Promise<number> {
-		return Infraction.count({
-			where: {
-				userId: userId,
-				guildId: guildId,
-				type: type,
-			},
-		});
+		const { rows } = await this.pool.query<{ count: string }>(
+			'SELECT count(*) FROM infraction WHERE "userId" = $1 AND "guildId" = $2 AND type = $3',
+			[userId, guildId, type],
+		);
+		return Number(rows[0]?.count ?? 0);
 	}
 
 	/**
@@ -101,11 +117,13 @@ export class InfractionService {
 	 */
 	public async updateInfraction(id: number, updates: Partial<CreateInfractionData>): Promise<Infraction | null> {
 		try {
-			const [affectedCount] = await Infraction.update(updates, { where: { id } });
-			if (affectedCount == 0) {
-				return null;
-			}
-			return this.getInfractionById(id);
+			return await updateRow<Infraction, Partial<CreateInfractionData>>(
+				this.pool,
+				'infraction',
+				{ id },
+				writableInfractionFields,
+				updates,
+			);
 		} catch (error) {
 			this.logger.error(`Failed to update infraction n°${id}.`);
 			throw error;
@@ -127,8 +145,8 @@ export class InfractionService {
 	 * @returns `true` if a row was deleted, `false` if nothing was found.
 	 */
 	public async deleteInfraction(id: number): Promise<boolean> {
-		const affectedCount = await Infraction.destroy({ where: { id } });
-		return affectedCount > 0;
+		const { rowCount } = await this.pool.query('DELETE FROM infraction WHERE id = $1', [id]);
+		return Boolean(rowCount);
 	}
 
 	/**
@@ -163,7 +181,7 @@ export class InfractionService {
 	 * @param infraction - The expired Infraction record to process.
 	 */
 	public async processExpiredInfraction(client: ShiveronClient, infraction: Infraction): Promise<void> {
-		this.markAsEnded(infraction.id);
+		await this.markAsEnded(infraction.id);
 
 		if (infraction.type == ModerationAction.BAN) {
 			const guild = await client.guilds.fetch(infraction.guildId);

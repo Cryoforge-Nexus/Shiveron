@@ -46,9 +46,9 @@ export class ShiveronClient extends Client {
 		this.logger = new ShiveronLogger();
 		this.db = new Database(this.logger);
 		this.collectorManager = new CollectorManager();
-		this.guildSettingsService = new GuildSettingsService(this.logger);
-		this.infractionService = new InfractionService(this.logger);
-		this.voiceService = new VoiceService(this.logger);
+		this.guildSettingsService = new GuildSettingsService(this.db.pool, this.logger);
+		this.infractionService = new InfractionService(this.db.pool, this.logger);
+		this.voiceService = new VoiceService(this.db.pool, this.logger);
 		this.i18n = new I18N();
 		this.libreTranslate = new LibreTranslateService(this.logger);
 	}
