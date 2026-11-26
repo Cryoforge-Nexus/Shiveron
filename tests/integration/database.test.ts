@@ -31,7 +31,9 @@ test(
 		const ownerId = 'owner';
 		const memberId = 'member';
 
-		const settingsRows = await Promise.all(Array.from({ length: 5 }, () => settings.createOrGetGuildSettings(guildId)));
+		const settingsRows = await Promise.all(
+			Array.from({ length: 5 }, () => settings.createOrGetGuildSettings(guildId)),
+		);
 		assert.ok(settingsRows.every(({ lang, autoTranslate }) => lang === 'en' && autoTranslate === false));
 		const updated = await settings.updateGuildSettings({
 			guildId,
