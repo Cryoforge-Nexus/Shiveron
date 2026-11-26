@@ -95,9 +95,8 @@ jobs:
             image: node:26-alpine
             entrypoint: ['/bin/sleep', 'infinity']
         steps:
-            # The runner image ships git-lfs and the docker client in the same step because both are missing from it. Without the client the job aborts with "docker: command not found" before reaching the build.
-            - name: Install git-lfs and the Docker client
-              run: apt-get update && apt-get install -y git-lfs docker.io
+            - name: Install Git, Git LFS and Docker CLI
+              run: apk add --no-cache git git-lfs docker-cli docker-cli-buildx
             - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
@@ -109,7 +108,10 @@ jobs:
 
             # Builds the image only; the published image is produced by the release workflow, not here.
             - name: Build image
-              run: docker build -f ./docker/Dockerfile -t shiveron:ci .
+              run: |
+                  docker build -f ./docker/Dockerfile -t shiveron:ci .
+                  docker build -f ./docker/postgres.Dockerfile -t shiveron-postgres:ci docker
+                  docker build -f ./docker/libretranslate.Dockerfile -t shiveron-libretranslate:ci docker
 
     commit-lint:
         name: Commit Message Lint
