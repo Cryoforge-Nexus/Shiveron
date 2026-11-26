@@ -94,7 +94,7 @@ export class ShiveronClient extends Client {
 			async () => this.infractionService.checkExpiredInfractions(this),
 			INFRACTION_EXPIRY_CHECK_INTERVAL_MS,
 		);
-		this.user!.setPresence({
+		this.user?.setPresence({
 			activities: [
 				{
 					name: BOT_PRESENCE_TEXT,
@@ -193,23 +193,22 @@ export class ShiveronClient extends Client {
 	 * Deploys all loaded slash commands to Discord via the REST API. Deploys to a specific guild in development mode, or globally otherwise.
 	 */
 	private async registerSlashCommands(): Promise<void> {
-		const rest = new REST({ version: '10' }).setToken(getConfig('DISCORD_TOKEN')!);
+		const rest = new REST({ version: '10' }).setToken(getConfig('DISCORD_TOKEN'));
 		const commandsArray = Array.from(this.commands.values()).map((cmd) => cmd.data.toJSON());
 
-		if (getConfig('NODE_ENV') === 'development') {
-			if (!getConfig('DISCORD_GUILD_ID')) {
-				this.logger.warn('DISCORD_GUILD_ID is not set. Skipping guild command registration.');
-				return;
-			}
-			await rest.put(
-				Routes.applicationGuildCommands(getConfig('DISCORD_CLIENT_ID')!, getConfig('DISCORD_GUILD_ID')!),
-				{ body: commandsArray },
-			);
-			this.logger.info(`Deployed ${commandsArray.length} commands to guild ${getConfig('DISCORD_GUILD_ID')}.`);
-		} else {
-			await rest.put(Routes.applicationCommands(getConfig('DISCORD_CLIENT_ID')!), { body: commandsArray });
-			this.logger.info(`Deployed ${commandsArray.length} commands globally.`);
+		const development = getConfig('NODE_ENV') === 'development';
+		const guildId = development ? getConfig('DISCORD_GUILD_ID') : '';
+		if (development && !guildId) {
+			this.logger.warn('DISCORD_GUILD_ID not set. Skipping guild command registration.');
+			return;
 		}
+		const applicationId = getConfig('DISCORD_CLIENT_ID');
+		const route = development
+			? Routes.applicationGuildCommands(applicationId, guildId)
+			: Routes.applicationCommands(applicationId);
+		await rest.put(route, { body: commandsArray });
+		const destination = development ? 'in guild ' + guildId : 'globally';
+		this.logger.info('Deployed ' + commandsArray.length + ' commands ' + destination + '.');
 	}
 
 	/**

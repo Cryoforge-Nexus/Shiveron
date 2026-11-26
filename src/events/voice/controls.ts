@@ -203,14 +203,14 @@ async function refreshChannelControls(
 	channel: VoiceChannel,
 ): Promise<void> {
 	const { tempVoice, voiceACL, created } = await client.voiceService.createOrGetTempVoice(
-		interaction.guild!.id,
+		channel.guild.id,
 		channelOwner,
 	);
 
 	const { menuText, menuEmbed, menuRow } = createChannelControlMessage(
 		t,
 		channelOwner,
-		interaction.guild!,
+		channel.guild,
 		created,
 		tempVoice,
 		voiceACL,
@@ -496,7 +496,7 @@ async function processACL(
 	await selectedUsers.deferReply();
 	let response = '';
 
-	const voiceACL = await client.voiceService.getVoiceACLForTempVoice(interaction.guildId!, channelOwnerId);
+	const voiceACL = await client.voiceService.getVoiceACLForTempVoice(channel.guild.id, channelOwnerId);
 
 	for (const userId of selectedUsers.values) {
 		const user = await channel.guild.members.fetch(userId);

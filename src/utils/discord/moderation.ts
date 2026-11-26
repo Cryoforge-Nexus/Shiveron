@@ -1,4 +1,5 @@
-import { ChatInputCommandInteraction, GuildMember, PermissionFlagsBits } from 'discord.js';
+import { type ChatInputCommandInteraction, type GuildMember, PermissionFlagsBits } from 'discord.js';
+import type { Translator } from '../../core/I18N.js';
 
 export enum ModerationAction {
 	BAN = 'ban',
@@ -19,18 +20,21 @@ export async function validateAuthor(
 	interaction: ChatInputCommandInteraction,
 	target: GuildMember | null,
 	author: GuildMember,
-	action: ModerationAction,
+	t: Translator,
 ): Promise<boolean> {
-	if (!validateTarget(interaction, target)) {
+	if (!target) {
+		return validateTarget(interaction, target, t);
+	}
+	if (target.id === author.id) {
+		await interaction.editReply({ content: t('error.moderation.self') });
 		return false;
-	} else if (target!.id == author.id) {
-		interaction.editReply({ content: `You cannot ${action} yourself.` });
+	}
+	if (target.permissions.has(PermissionFlagsBits.Administrator)) {
+		await interaction.editReply({ content: t('error.moderation.administrator') });
 		return false;
-	} else if (target!.permissions.has(PermissionFlagsBits.Administrator)) {
-		interaction.editReply({ content: `I cannot ${action} this member.` });
-		return false;
-	} else if (author.roles.highest.comparePositionTo(target!.roles.highest)) {
-		interaction.editReply({ content: `You cannot ${action} this member, he has a higher role than you.` });
+	}
+	if (author.roles.highest.comparePositionTo(target.roles.highest) <= 0) {
+		await interaction.editReply({ content: t('error.moderation.hierarchy') });
 		return false;
 	}
 	return true;
@@ -40,15 +44,17 @@ export async function validateAuthor(
  * Validates that the target member exists (i.e., was found in the guild). Replies to the interaction with an error message if the target is `null`.
  * @param interaction - The slash command interaction, used to send the error reply.
  * @param target - The GuildMember to validate, or `null` if not found.
+ * @param t - Translates the missing-member error.
  * @returns `true` if the target exists, `false` otherwise.
  */
 export async function validateTarget(
 	interaction: ChatInputCommandInteraction,
 	target: GuildMember | null,
+	t: Translator,
 ): Promise<boolean> {
-	if (!target) {
-		interaction.editReply({ content: 'I cannot find the specified member.' });
-		return false;
+	if (target) {
+		return true;
 	}
-	return true;
+	await interaction.editReply({ content: t('error.moderation.member_not_found') });
+	return false;
 }

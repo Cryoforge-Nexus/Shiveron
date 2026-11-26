@@ -270,6 +270,7 @@
         "dm_fallback": "${user} Je n'ai pas pu t'envoyer de message privé, la voici donc. Ce message disparaît dans ${seconds} s."
     },
     "error": {
+        "moderation": {"self":"Tu ne peux pas te modérer toi-même.","administrator":"Je ne peux pas modérer un administrateur.","hierarchy":"Ton rôle le plus élevé doit être au-dessus de celui du membre ciblé.","member_not_found":"Je ne trouve pas le membre indiqué."},
         "command_failed": "Une erreur est survenue lors de l'exécution de cette commande !",
         "invalid_time_format": "Format invalide. Utilisez un entier suivi de : min, h, d, m, ou y."
     },

@@ -23,9 +23,13 @@ export async function paginateFromInteraction(
 	pages: EmbedBuilder[],
 	timeout: number,
 ): Promise<void> {
+	const firstPage = pages[0];
+	if (!firstPage) {
+		throw new Error('Pagination requires at least one page.');
+	}
 	const buttons = createButtonsPagination(pages.length);
 	const message = (await interaction.editReply({
-		embeds: [pages[0]!],
+		embeds: [firstPage],
 		components: [buttons],
 	})) as Message;
 
@@ -79,12 +83,15 @@ function updateButtonsPagination(
 	totalPages: number,
 ): void {
 	const [pageFirst, pagePrev, pageCount, pageNext, pageLast] = buttons.components;
+	if (!pageFirst || !pagePrev || !pageCount || !pageNext || !pageLast) {
+		return;
+	}
 
-	pageFirst!.setDisabled(currentPage === 0);
-	pagePrev!.setDisabled(currentPage === 0);
-	pageNext!.setDisabled(currentPage === totalPages - 1);
-	pageLast!.setDisabled(currentPage === totalPages - 1);
-	pageCount!.setLabel(`${currentPage + 1}/${totalPages}`);
+	pageFirst.setDisabled(currentPage === 0);
+	pagePrev.setDisabled(currentPage === 0);
+	pageNext.setDisabled(currentPage === totalPages - 1);
+	pageLast.setDisabled(currentPage === totalPages - 1);
+	pageCount.setLabel(`${currentPage + 1}/${totalPages}`);
 }
 
 /**
@@ -129,12 +136,16 @@ function setupPaginationCollector(
 
 	collector.on('end', async () => {
 		try {
+			const page = pages[currentPage];
+			if (!page) {
+				return;
+			}
 			disableButtonsPagination(buttons);
 
-			message.edit({
+			await message.edit({
 				content:
 					'The buttons have been disabled because more than 60 seconds have passed since the last interaction',
-				embeds: [pages[currentPage]!.data],
+				embeds: [page.data],
 				components: [buttons],
 			});
 		} catch (error) {
@@ -169,10 +180,14 @@ function setupPaginationCollector(
 					break;
 			}
 
+			const page = pages[currentPage];
+			if (!page) {
+				return;
+			}
 			updateButtonsPagination(buttons, currentPage, pages.length);
 
-			interaction.editReply({
-				embeds: [pages[currentPage]!],
+			await interaction.editReply({
+				embeds: [page],
 				components: [buttons],
 			});
 

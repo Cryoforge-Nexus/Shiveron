@@ -34,6 +34,8 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 - Issue and pull request numbers in commits predating the migration refer to the archived GitHub tracker. History was not rewritten; `CONTRIBUTING.md` explains how to resolve them
 
 ### Fixed
+
+- Moderation commands enforce role hierarchy before acting and report action failures.
 - A localized string could be corrupted when a substituted value (a username, for instance) contained another `${placeholder}`; substitution is now a single pass
 - Duration arguments such as `1.5h` or `1e3h` were silently read as `1h`; they are now rejected as invalid
 - A command failure on an expired interaction surfaced as an unhandled rejection instead of being logged

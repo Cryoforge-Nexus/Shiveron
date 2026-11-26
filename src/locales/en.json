@@ -270,6 +270,7 @@
         "dm_fallback": "${user} I couldn't DM you, so here it is. This message disappears in ${seconds}s."
     },
     "error": {
+        "moderation": {"self":"You cannot moderate yourself.","administrator":"I cannot moderate an administrator.","hierarchy":"Your highest role must be above the target member’s highest role.","member_not_found":"I cannot find the specified member."},
         "command_failed": "There was an error while executing this command!",
         "invalid_time_format": "Invalid format. Use an integer followed by: min, h, d, m, or y."
     },

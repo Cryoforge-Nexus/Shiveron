@@ -21,28 +21,29 @@ export default class VoiceStateUpdateEvent extends BaseEvent<'voiceStateUpdate'>
 	public async execute(client: ShiveronClient, oldState: VoiceState, newState: VoiceState): Promise<void> {
 		const channelId = newState.channelId || oldState.channelId;
 
-		if (channelId && oldState.channelId != newState.channelId) {
-			await this.lock
-				.acquire(channelId, async () => {
-					try {
-						const currentGuildOld = await client.guildSettingsService.createOrGetGuildSettings(
-							oldState.guild.id,
-						);
-						const currentGuildNew = await client.guildSettingsService.createOrGetGuildSettings(
-							newState.guild.id,
-						);
-
-						if (currentGuildNew.tempChannelId) {
-							await handleVoiceChannelJoin(client, newState, currentGuildNew);
-						}
-						if (currentGuildOld.tempChannelId) {
-							await handleVoiceChannelLeave(client, oldState, currentGuildOld);
-						}
-					} catch (error) {
-						client.logger.error(`Failed to process ${this.name} : ${error}`);
-					}
-				})
-				.catch((error) => client.logger.error(`Lock Error : ${error}`));
+		if (!channelId || oldState.channelId === newState.channelId) {
+			return;
 		}
+		await this.lock
+			.acquire(channelId, async () => {
+				try {
+					const currentGuildOld = await client.guildSettingsService.createOrGetGuildSettings(
+						oldState.guild.id,
+					);
+					const currentGuildNew = await client.guildSettingsService.createOrGetGuildSettings(
+						newState.guild.id,
+					);
+
+					if (currentGuildNew.tempChannelId) {
+						await handleVoiceChannelJoin(client, newState, currentGuildNew);
+					}
+					if (currentGuildOld.tempChannelId) {
+						await handleVoiceChannelLeave(client, oldState, currentGuildOld);
+					}
+				} catch (error) {
+					client.logger.error(`Failed to process ${this.name} : ${error}`);
+				}
+			})
+			.catch((error) => client.logger.error(`Lock Error : ${error}`));
 	}
 }

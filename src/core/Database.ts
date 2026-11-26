@@ -17,8 +17,8 @@ export class Database {
 	 * @param logger - The logger instance used to report initialization steps.
 	 */
 	public constructor(logger: ShiveronLogger) {
-		this.sequelize = new Sequelize(getConfig('DB_NAME'), getConfig('DB_USER')!, getConfig('DB_PASS')!, {
-			host: getConfig('DB_HOST')!,
+		this.sequelize = new Sequelize(getConfig('DB_NAME'), getConfig('DB_USER'), getConfig('DB_PASS'), {
+			host: getConfig('DB_HOST'),
 			dialect: 'postgres',
 			logging: false,
 		});

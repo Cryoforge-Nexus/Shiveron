@@ -21,11 +21,11 @@ export default class GuildMemberAddEvent extends BaseEvent<'guildMemberAdd'> {
 				void this.promptForLanguage(client, member, currentGuild.lang);
 			}
 
-			if (currentGuild.joinChannelId) {
+			if (currentGuild.joinChannelId && currentGuild.joinMessage) {
 				const joinChannel = (await member.guild.channels.fetch(currentGuild.joinChannelId)) as TextChannel;
 
 				joinChannel.send(
-					interpolate(currentGuild.joinMessage!, {
+					interpolate(currentGuild.joinMessage, {
 						user: member,
 						server: member.guild,
 						memberCount: member.guild.memberCount,

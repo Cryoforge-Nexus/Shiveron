@@ -108,7 +108,7 @@ PostgreSQL through Sequelize. `Database.connect()` authenticates, then runs `syn
 - The project is **ESM**. Relative imports must carry the `.js` extension, even in `.ts` source, because that is what the emitted output resolves.
 - Prefer `import type` for type-only imports; `verbatimModuleSyntax` is on.
 - Avoid `any`. It appears in the existing i18n and event-loading code where genuinely unavoidable; it is not a precedent to extend.
-- Avoid non-null assertions (`!`). Where the existing code uses them around config lookups, narrow the value instead when you touch that code.
+- Narrow nullable values with an explicit check. For guild-only commands, use `inCachedGuild()` before accessing the guild or its members. `getConfig()` already returns a string and uses an empty string for an unset value.
 - Magic numbers belong in `src/utils/constants.ts`, named and grouped, not inlined into a handler.
 
 ## Documentation style
