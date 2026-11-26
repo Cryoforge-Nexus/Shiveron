@@ -1,31 +1,51 @@
-// Applies a `scope/<name>` label for every scope ticked in the "Scope of Changes" field of an issue or pull request form. The file is CommonJS because actions/github-script loads it with `require` and the package itself is ESM.
-module.exports = async ({ github, context }) => {
-	const payload = context.payload;
-	const body = payload.issue?.body || payload.pull_request?.body;
-	if (!body) return;
+const { readFile } = require('node:fs/promises');
 
-	// Only the text under the "Scope of Changes" heading is read, so a scope mentioned elsewhere in the body cannot add a label.
-	const scopeMatch = body.match(/### Scope of Changes\s+([\s\S]*?)(?=###|$)/);
+const scopes = ['commands', 'events', 'services', 'models', 'core', 'utils', 'locales', 'docker', 'repo'];
+
+/** Applies repository scope labels to the issue or pull request in the Forgejo event payload. */
+async function applyScopeLabels() {
+	const { FORGEJO_API_URL, FORGEJO_EVENT_PATH, FORGEJO_REPOSITORY, FORGEJO_TOKEN } = process.env;
+	const payload = JSON.parse(await readFile(FORGEJO_EVENT_PATH, 'utf8'));
+	const entry = payload.issue ?? payload.pull_request;
+	const scopeMatch = entry?.body?.match(/### Scope of Changes\s+([\s\S]*?)(?=###|$)/);
 	if (!scopeMatch) return;
 
-	// Dropdown answers are rendered as a comma-separated list, so matching whole entries avoids a scope name matching inside another word.
-	const selected = scopeMatch[1].split(',').map((entry) => entry.trim().toLowerCase());
-	const availableScopes = ['commands', 'events', 'services', 'models', 'core', 'utils', 'locales', 'docker', 'repo'];
-	const labelsToAdd = availableScopes.filter((scope) => selected.includes(scope)).map((scope) => `scope/${scope}`);
-	if (labelsToAdd.length === 0) return;
+	const selected = scopeMatch[1].split(',').map((scope) => scope.trim().toLowerCase());
+	const wanted = new Set(scopes.filter((scope) => selected.includes(scope)).map((scope) => `scope/${scope}`));
+	if (wanted.size === 0) return;
 
-	// Forgejo expects label IDs rather than names, so the repository labels are fetched to build the mapping.
-	const { data: repoLabels } = await github.rest.issues.listLabelsForRepo({
-		owner: context.repo.owner,
-		repo: context.repo.repo,
-	});
-	const labelIdsToAdd = repoLabels.filter((label) => labelsToAdd.includes(label.name)).map((label) => label.id);
-	if (labelIdsToAdd.length === 0) return;
+	const repoUrl = `${FORGEJO_API_URL}/repos/${FORGEJO_REPOSITORY}`;
+	const headers = { Authorization: `token ${FORGEJO_TOKEN}`, 'Content-Type': 'application/json' };
+	const ids = [];
+	const pageSize = 50;
 
-	await github.rest.issues.addLabels({
-		owner: context.repo.owner,
-		repo: context.repo.repo,
-		issue_number: context.issue.number || payload.pull_request?.number,
-		labels: labelIdsToAdd,
+	for (let page = 1; wanted.size > 0; page++) {
+		const response = await fetch(`${repoUrl}/labels?limit=${pageSize}&page=${page}`, {
+			headers,
+			redirect: 'error',
+			signal: AbortSignal.timeout(15000),
+		});
+		if (!response.ok) throw new Error(`Forgejo could not list repository labels (HTTP ${response.status})`);
+
+		const labels = await response.json();
+		for (const label of labels) {
+			if (wanted.delete(label.name)) ids.push(label.id);
+		}
+		if (labels.length === 0) break;
+	}
+	if (ids.length === 0) return;
+
+	const response = await fetch(`${repoUrl}/issues/${entry.number}/labels`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({ labels: ids }),
+		redirect: 'error',
+		signal: AbortSignal.timeout(15000),
 	});
-};
+	if (!response.ok) throw new Error(`Forgejo could not apply scope labels (HTTP ${response.status})`);
+}
+
+applyScopeLabels().catch((error) => {
+	process.stderr.write(`${error.message}\n`);
+	process.exitCode = 1;
+});

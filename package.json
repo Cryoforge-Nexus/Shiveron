@@ -31,22 +31,27 @@
 	"homepage": "https://git.cryoforgenexus.com/Shiveron/shiveron#readme",
 	"type": "module",
 	"dependencies": {
-		"async-lock": "^1.4.1",
-		"discord.js": "^14.27.0",
+		"async-lock": "^1.5.0",
+		"discord.js": "^14.28.1",
 		"eld": "^2.1.1",
-		"pg": "^8.23.0",
+		"pg": "^8.23.1",
 		"sequelize": "^6.37.8"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@types/async-lock": "^1.4.2",
-		"@types/node": "^25.9.7",
-		"@typescript-eslint/eslint-plugin": "^8.70.0",
-		"@typescript-eslint/parser": "^8.70.0",
-		"eslint": "^10.10.0",
+		"@types/node": "^26.6.11",
+		"@typescript-eslint/eslint-plugin": "^8.74.0",
+		"@typescript-eslint/parser": "^8.74.0",
+		"eslint": "^10.15.0",
 		"eslint-config-prettier": "10.1.8",
 		"jiti": "^2.7.0",
-		"prettier": "3.9.7",
+		"prettier": "3.10.1",
 		"typescript": "^6.0.3"
+	},
+	"overrides": {
+		"sequelize": {
+			"uuid": "^11.1.1"
+		}
 	}
 }

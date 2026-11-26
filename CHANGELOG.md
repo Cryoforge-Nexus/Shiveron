@@ -15,6 +15,8 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 - Release workflow: pushing a `v*` tag publishes a Forgejo release whose notes are the matching CHANGELOG section, so the published notes are the ones written by hand
 
 ### Changed
+- Updated Node.js to 26 LTS, refreshed the npm dependency tree, and removed the npm CLI from the bot runtime image
+- Forgejo runs npm jobs in Node containers and applies scope labels through its REST API, replacing two actions with high-severity dependency findings
 - Guild settings are cached in memory after the first read, removing a database round trip from every message and voice state change
 - Translation and language detection results are cached, so repeated phrases no longer re-run neural inference
 - Auto-translation passes the already-detected source language to LibreTranslate instead of making it detect the language a second time

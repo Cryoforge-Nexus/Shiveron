@@ -17,18 +17,16 @@ jobs:
     lint:
         name: Lint & Format
         runs-on: ubuntu-latest
+        container:
+            image: node:26-alpine
+            entrypoint: ['/bin/sleep', 'infinity']
         steps:
-            - name: Install git-lfs
-              run: apt-get update && apt-get install -y git-lfs
-            - uses: https://github.com/actions/checkout@v4
+            - name: Install Git and Git LFS
+              run: apk add --no-cache git git-lfs
+            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   lfs: true
-
-            - uses: https://github.com/actions/setup-node@v4
-              with:
-                  node-version: '22'
-                  cache: 'npm'
 
             - name: Install dependencies
               run: npm ci
@@ -42,18 +40,16 @@ jobs:
     audit:
         name: Dependency Audit
         runs-on: ubuntu-latest
+        container:
+            image: node:26-alpine
+            entrypoint: ['/bin/sleep', 'infinity']
         steps:
-            - name: Install git-lfs
-              run: apt-get update && apt-get install -y git-lfs
-            - uses: https://github.com/actions/checkout@v4
+            - name: Install Git and Git LFS
+              run: apk add --no-cache git git-lfs
+            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   lfs: true
-
-            - uses: https://github.com/actions/setup-node@v4
-              with:
-                  node-version: '22'
-                  cache: 'npm'
 
             - name: Install dependencies
               run: npm ci
@@ -70,18 +66,16 @@ jobs:
     build:
         name: TypeScript Build & Test
         runs-on: ubuntu-latest
+        container:
+            image: node:26-alpine
+            entrypoint: ['/bin/sleep', 'infinity']
         steps:
-            - name: Install git-lfs
-              run: apt-get update && apt-get install -y git-lfs
-            - uses: https://github.com/actions/checkout@v4
+            - name: Install Git and Git LFS
+              run: apk add --no-cache git git-lfs
+            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   lfs: true
-
-            - uses: https://github.com/actions/setup-node@v4
-              with:
-                  node-version: '22'
-                  cache: 'npm'
 
             - name: Install dependencies
               run: npm ci
@@ -101,7 +95,7 @@ jobs:
             # The runner image ships git-lfs and the docker client in the same step because both are missing from it. Without the client the job aborts with "docker: command not found" before reaching the build.
             - name: Install git-lfs and the Docker client
               run: apt-get update && apt-get install -y git-lfs docker.io
-            - uses: https://github.com/actions/checkout@v4
+            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   lfs: true
@@ -120,7 +114,7 @@ jobs:
         if: github.event_name == 'pull_request'
         runs-on: ubuntu-latest
         steps:
-            - uses: https://github.com/actions/checkout@v4
+            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   # The full history back to the PR's merge base is needed to walk the commit range; a shallow checkout would only see the tip.
@@ -139,7 +133,7 @@ jobs:
             # Checkout without smudging LFS content so the committed git objects can be inspected directly; a raw-committed binary is only distinguishable from a proper pointer at the object level, not in a smudged working tree.
             - name: Install git-lfs
               run: apt-get update && apt-get install -y git-lfs
-            - uses: https://github.com/actions/checkout@v4
+            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   lfs: false

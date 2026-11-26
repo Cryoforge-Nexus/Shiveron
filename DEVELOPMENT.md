@@ -139,9 +139,13 @@ The tracked extensions are declared in [`.gitattributes`](.gitattributes) and co
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org) 22 or newer
+- [Node.js](https://nodejs.org) 26 (matches CI and the container runtime)
 - [Docker](https://www.docker.com) with Compose, for the full stack
 - [Git LFS](https://git-lfs.com), for the assets
+
+The TypeScript compiler stays on 6.x while the ESLint parser peer range excludes TypeScript 7. Sequelize 6 is the latest stable release and still requires the deprecated `dottie` package. The npm override keeps its `uuid` dependency on a patched CommonJS-compatible major. Remove the override when the ORM updates its dependency.
+
+Forgejo runs the npm jobs in Node containers and applies scope labels through its own REST API. The [pinned checkout action](https://github.com/actions/checkout/releases/tag/v7.0.1) is the latest release. Its upstream lockfile still reports a high-severity Undici advisory. Checkout credentials are discarded after the fetch.
 
 ### Building
 

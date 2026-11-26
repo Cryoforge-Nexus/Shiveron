@@ -11,17 +11,18 @@ on:
 jobs:
     label-scope:
         runs-on: ubuntu-latest
+        container:
+            image: node:26-alpine
+            entrypoint: ['/bin/sleep', 'infinity']
         steps:
-            # Both actions are pinned to a commit, since this workflow holds a writable token. The checkout is the base branch, never the pull request head, so a pull request cannot substitute its own labeler script for the one that runs with a writable token.
-            - uses: https://github.com/actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+            - name: Install Git
+              run: apk add --no-cache git
+
+            # Check out the base commit so a pull request cannot replace the labeler.
+            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   ref: ${{ github.event.pull_request.base.sha || github.sha }}
                   persist-credentials: false
 
             - name: Apply scope labels
-              uses: https://github.com/actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
-              with:
-                  github-token: ${{ forgejo.token }}
-                  script: |
-                      const autoLabeler = require('${{ github.workspace }}/.forgejo/scripts/auto-labeler.cjs');
-                      await autoLabeler({ github, context });
+              run: node .forgejo/scripts/auto-labeler.cjs
