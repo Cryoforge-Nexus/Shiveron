@@ -51,7 +51,7 @@ Create a TypeScript file in the matching subfolder of `src/commands/`, exporting
 A command supplies two things:
 
 - `data`: a `SlashCommandBuilder` describing the command as Discord sees it.
-- `execute(client, interaction, t)`: the handler. `t` is the translation function, already bound to the guild's configured locale.
+- `execute(client, interaction, t)`: the handler. `t` is the translation function, bound to the invoker's preferred locale with server and English fallback.
 
 Implement the optional `autocomplete(client, interaction)` method only if the command declares autocomplete options.
 
@@ -71,7 +71,7 @@ If a new event requires a gateway intent that is not already requested, add it t
 
 Every user-visible string goes through the i18n layer. There are no exceptions, including error messages and ephemeral replies.
 
-- Add the key to `src/locales/en.json` **and to every other locale file**. English is the fallback, so a key missing elsewhere degrades to English, but a key missing from `en.json` degrades to the raw key path being shown to the user.
+- Add the key to `src/locales/en.json` **and to every other locale file**. Missing keys fall back to the server locale for personal replies and then to English, so a key missing elsewhere degrades to English, but a key missing from `en.json` degrades to the raw key path being shown to the user.
 - Keys are dot-separated paths into the nested JSON (`command.ban.success_temporary`), resolved by `I18N.translate`.
 - Interpolation uses `${name}` placeholders, filled from the `vars` object.
 - Keep the key hierarchy mirroring the code structure (`command.<name>.<case>`), so an unused key is easy to spot when a command is deleted.

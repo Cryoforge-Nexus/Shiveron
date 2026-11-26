@@ -1,5 +1,11 @@
 {
     "command": {
+        "language": {
+            "prompt": "Wähle mit `/language` auf **${server}** die Sprache, in der ich dir antworte. Du kannst sie jederzeit ändern.",
+            "saved": "Deine bevorzugte Sprache wurde gespeichert.",
+            "reset": "Ich verwende die jeweilige Serversprache und Englisch in Direktnachrichten.",
+            "invalid": "Wähle eine der Sprachen aus, die `/language` anbietet."
+        },
         "ban": {
             "success_temporary": "${user} wurde bis zum ${endDate} vom Server verbannt.",
             "success_permanent": "${user} wurde permanent vom Server verbannt."

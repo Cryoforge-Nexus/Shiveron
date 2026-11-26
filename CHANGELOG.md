@@ -5,6 +5,9 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 ## [Unreleased]
 
 ### Added
+
+- Server staff can exclude members and roles from automatic translation alongside channels.
+- Members can use `/language` to choose their language for bot commands and their temporary voice controls. Automatic translations in temporary voice chat also use the owner's language when supported. Shiveron privately prompts new members who have no preference.
 - Automated tests (`npm test`) for the text utilities, locale parity, `I18N`, `LibreTranslateService` and the message and reaction handlers, run by CI on every pull request and push to `dev`
 - CI checks that every commit in a pull request follows the Conventional Commits format, and cancels a superseded pull request run
 - Issue forms (bug report, feature request, enhancement, documentation, testing, breaking change) and a pull request form, each with a "Scope of Changes" field. A workflow turns the ticked scopes into `scope/<name>` labels. Blank issues are disabled, and the issue chooser links to `SECURITY.md`

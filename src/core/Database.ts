@@ -4,6 +4,7 @@ import { GuildSettings } from '../models/GuildSettings.js';
 import { Infraction } from '../models/Infractions.js';
 import { TempVoice } from '../models/TempVoice.js';
 import { VoiceACL } from '../models/VoiceACL.js';
+import { UserLanguage } from '../models/UserLanguage.js';
 import { getConfig } from '../utils/config.js';
 
 /** Manages the Sequelize database connection and model initialization. */
@@ -31,6 +32,7 @@ export class Database {
 		TempVoice.initialize(this.sequelize);
 		this.logger.info('Initialised TempVoice model.');
 		VoiceACL.initialize(this.sequelize);
+		UserLanguage.initialize(this.sequelize);
 		this.logger.info('Initialised VoiceACL model.');
 	}
 

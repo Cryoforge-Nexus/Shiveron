@@ -2,7 +2,7 @@ import { type Interaction, MessageFlags } from 'discord.js';
 import { BaseEvent } from '../core/BaseEvent.js';
 import { ShiveronClient } from '../core/ShiveronClient.js';
 
-/** Fires on every Discord interaction. Routes slash commands to their handlers with guild-specific localization. */
+/** Fires on every Discord interaction. Routes slash commands to their handlers with personal localization with server fallback. */
 export default class InterationCreateEvent extends BaseEvent<'interactionCreate'> {
 	public readonly name = 'interactionCreate';
 	public once = false;
@@ -47,7 +47,7 @@ export default class InterationCreateEvent extends BaseEvent<'interactionCreate'
 				);
 			}
 
-			const t = client.i18n.getTranslator(lang);
+			const t = await client.getUserTranslator(interaction.user.id, lang);
 
 			try {
 				await command.execute(client, interaction, t);

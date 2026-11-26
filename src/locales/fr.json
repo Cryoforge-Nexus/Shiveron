@@ -1,5 +1,11 @@
 {
     "command": {
+        "language": {
+            "prompt": "Utilise `/language` sur **${server}** pour choisir la langue dans laquelle je te réponds. Tu peux la changer à tout moment.",
+            "saved": "Ta langue préférée a été enregistrée.",
+            "reset": "J’utiliserai la langue du serveur sur chaque serveur et l’anglais en message privé.",
+            "invalid": "Choisis une des langues proposées par `/language`."
+        },
         "ban": {
             "success_temporary": "${user} a été banni du serveur jusqu'au ${endDate}",
             "success_permanent": "${user} a été banni définitivement du serveur"

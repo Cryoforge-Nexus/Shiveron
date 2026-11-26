@@ -1,16 +1,16 @@
-import { type OmitPartialGroupDMChannel, type Message } from 'discord.js';
+import { ChannelType, type OmitPartialGroupDMChannel, type Message } from 'discord.js';
 import { BaseEvent } from '../core/BaseEvent.js';
 import { ShiveronClient } from '../core/ShiveronClient.js';
 import { TRANSLATION_MIN_MESSAGE_LENGTH } from '../utils/constants.js';
 import { buildTranslationEmbed } from '../utils/discord/translationEmbed.js';
 
-/** Fires on every new message. Auto-translates to the guild language when a different language is detected. */
+/** Automatically translates foreign messages into the server or temporary voice channel language. */
 export default class MessageCreateEvent extends BaseEvent<'messageCreate'> {
 	public readonly name = 'messageCreate';
 	public once = false;
 
 	/**
-	 * Checks the language of every non-bot guild message outside the blacklisted channels, users and roles. If the message is confidently in another language than the guild's, replies with a translation embed. Detection is local, so LibreTranslate is only called for messages that will be translated.
+	 * Checks eligible guild messages outside the automatic-translation exclusions. Detection and translation use the owner's supported preference in temporary voice chat, or the server language elsewhere.
 	 * @param client - The bot client instance.
 	 * @param message - The newly created message.
 	 */
@@ -38,29 +38,40 @@ export default class MessageCreateEvent extends BaseEvent<'messageCreate'> {
 				return;
 			}
 
-			const detection = client.libreTranslate.detectForeignLanguage(message.content, currentGuild.lang);
+			let preferredLocale: string | null = null;
+			if (message.channel.type === ChannelType.GuildVoice) {
+				const tempVoice = await client.voiceService.findTempVoiceInGuild(message.guildId, message.channelId);
+				if (tempVoice) {
+					preferredLocale = await client.getPreferredLocale(tempVoice.ownerId);
+				}
+			}
+			const targetLanguage =
+				(preferredLocale && (await client.libreTranslate.resolveLanguage(preferredLocale))) ||
+				currentGuild.lang;
+			const locale = preferredLocale ?? currentGuild.lang;
+			const detection = client.libreTranslate.detectForeignLanguage(message.content, targetLanguage);
 			if (!detection) {
 				return;
 			}
 
 			const { translatedText, sourceLanguage } = await client.libreTranslate.translate(
 				message.content,
-				currentGuild.lang,
+				targetLanguage,
 				detection.reliable ? detection.language : undefined,
 			);
-			if (sourceLanguage === currentGuild.lang) {
+			if (sourceLanguage === targetLanguage) {
 				return;
 			}
 
-			const embed = buildTranslationEmbed(client.i18n.getTranslator(currentGuild.lang), {
+			const embed = buildTranslationEmbed(client.i18n.getTranslator(locale, currentGuild.lang), {
 				translatedText,
-				targetLanguage: currentGuild.lang,
+				targetLanguage,
 				sourceLanguage,
 			});
 
 			await message.reply({ embeds: [embed], allowedMentions: { repliedUser: false } });
 			client.logger.debug(
-				`Auto-translated message ${message.id} from ${sourceLanguage} to ${currentGuild.lang} in guild ${message.guildId}`,
+				`Auto-translated message ${message.id} from ${sourceLanguage} to ${targetLanguage} in guild ${message.guildId}`,
 			);
 		} catch (error) {
 			client.logger.error(`Failed to process ${this.name} for message ${message.id}: ${error}`);

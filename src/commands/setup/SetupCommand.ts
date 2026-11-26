@@ -1158,7 +1158,7 @@ export default class SetupCommand extends BaseCommand {
 		commandCaller: GuildMember,
 	): Promise<void> {
 		const guildSettings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId!);
-		const t = client.i18n.getTranslator(guildSettings.lang);
+		const t = await client.getUserTranslator(commandCaller.id, guildSettings.lang);
 
 		const { embed: setupEmbed, row: setupRow } = await this.createSetupMessage(client, interaction, t);
 		const channel = interaction.channel;

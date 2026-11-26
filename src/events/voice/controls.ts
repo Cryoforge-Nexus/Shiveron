@@ -86,8 +86,10 @@ export function attachControlCollector(
 		}
 
 		await interaction.deferReply();
-		await dispatchControlSelection(client, t, interaction, channelOwner.id, selected);
-		await refreshChannelControls(client, t, interaction, channelOwner, channel);
+		const guild = await client.guildSettingsService.createOrGetGuildSettings(channel.guild.id);
+		const ownerTranslator = await client.getUserTranslator(channelOwner.id, guild.lang);
+		await dispatchControlSelection(client, ownerTranslator, interaction, channelOwner.id, selected);
+		await refreshChannelControls(client, ownerTranslator, interaction, channelOwner, channel);
 	});
 
 	client.collectorManager.addChannelControlsCollector(channel.id, channelControlCollector);

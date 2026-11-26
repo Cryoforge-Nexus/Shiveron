@@ -33,14 +33,10 @@ export default class VoiceStateUpdateEvent extends BaseEvent<'voiceStateUpdate'>
 						);
 
 						if (currentGuildNew.tempChannelId) {
-							const t = (path: string, vars: Record<string, any> = {}) =>
-								client.i18n.translate(currentGuildNew.lang, path, vars);
-							await handleVoiceChannelJoin(client, t, newState, currentGuildNew);
+							await handleVoiceChannelJoin(client, newState, currentGuildNew);
 						}
 						if (currentGuildOld.tempChannelId) {
-							const t = (path: string, vars: Record<string, any> = {}) =>
-								client.i18n.translate(currentGuildOld.lang, path, vars);
-							await handleVoiceChannelLeave(client, t, oldState, currentGuildOld);
+							await handleVoiceChannelLeave(client, oldState, currentGuildOld);
 						}
 					} catch (error) {
 						client.logger.error(`Failed to process ${this.name} : ${error}`);
