@@ -11,10 +11,12 @@ jobs:
     release:
         name: Publish Release
         runs-on: ubuntu-latest
+        container:
+            image: node:26-alpine
+            entrypoint: ['/bin/sleep', 'infinity']
         steps:
-            # Neither tool is present in the runner image, and both are needed to build and post the request body.
-            - name: Install curl and jq
-              run: apt-get update && apt-get install -y curl jq
+            - name: Install Git, Bash, curl and jq
+              run: apk add --no-cache git bash curl jq
 
             # LFS content is not smudged: only CHANGELOG.md is read, and the release carries no binary assets.
             - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
