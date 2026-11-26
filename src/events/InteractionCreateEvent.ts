@@ -2,7 +2,7 @@ import { type Interaction, MessageFlags } from 'discord.js';
 import { BaseEvent } from '../core/BaseEvent.js';
 import { ShiveronClient } from '../core/ShiveronClient.js';
 
-/** Fires on every Discord interaction. Routes slash commands to their handlers with guild-specific localization. */
+/** Fires on every Discord interaction. Routes slash commands to their handlers with personal localization with server fallback. */
 export default class InterationCreateEvent extends BaseEvent<'interactionCreate'> {
 	public readonly name = 'interactionCreate';
 	public once = false;
@@ -25,48 +25,45 @@ export default class InterationCreateEvent extends BaseEvent<'interactionCreate'
 			return;
 		}
 
-		if (interaction.isChatInputCommand()) {
-			const command = client.commands.get(interaction.commandName);
+		if (!interaction.isChatInputCommand()) {
+			return;
+		}
+		const command = client.commands.get(interaction.commandName);
 
-			if (!command) {
-				client.logger.error(`No command matching ${interaction.commandName} was found.`);
-				return;
+		if (!command) {
+			client.logger.error(`No command matching ${interaction.commandName} was found.`);
+			return;
+		}
+
+		let lang = 'en';
+		try {
+			if (interaction.guildId) {
+				const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
+				lang = currentGuild.lang;
 			}
+		} catch (error) {
+			client.logger.error(
+				`Error fetching guild settings for I18N. Using default localisation 'en' instead : ${error}`,
+			);
+		}
 
-			let lang = 'en';
-			try {
-				if (interaction.guildId) {
-					const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(
-						interaction.guildId,
-					);
-					lang = currentGuild.lang;
-				}
-			} catch (error) {
-				client.logger.error(
-					`Error fetching guild settings for I18N. Using default localisation 'en' instead : ${error}`,
-				);
+		const t = await client.getUserTranslator(interaction.user.id, lang);
+
+		try {
+			await command.execute(client, interaction, t);
+			if (interaction.guild) {
+				client.logger.debug(`Executed command ${command.data.name} in guild ${interaction.guild.id}`);
 			}
-
-			const t = client.i18n.getTranslator(lang);
-
+		} catch (error) {
+			client.logger.error(`Failed to process ${this.name} for the command ${interaction.commandName} : ${error}`);
+			// Awaited so a token that expired while the command ran is logged here instead of surfacing as an unhandled rejection.
+			const failure = { content: t('error.command_failed'), flags: MessageFlags.Ephemeral } as const;
 			try {
-				await command.execute(client, interaction, t);
-				if (interaction.guild) {
-					client.logger.debug(`Executed command ${command.data.name} in guild ${interaction.guild.id}`);
-				}
-			} catch (error) {
-				client.logger.error(
-					`Failed to process ${this.name} for the command ${interaction.commandName} : ${error}`,
-				);
-				// Awaited so a token that expired while the command ran is logged here instead of surfacing as an unhandled rejection.
-				const failure = { content: t('error.command_failed'), flags: MessageFlags.Ephemeral } as const;
-				try {
-					await (interaction.replied || interaction.deferred
-						? interaction.followUp(failure)
-						: interaction.reply(failure));
-				} catch (replyError) {
-					client.logger.error(`Could not report the failure of ${interaction.commandName}: ${replyError}`);
-				}
+				await (interaction.replied || interaction.deferred
+					? interaction.followUp(failure)
+					: interaction.reply(failure));
+			} catch (replyError) {
+				client.logger.error(`Could not report the failure of ${interaction.commandName}: ${replyError}`);
 			}
 		}
 	}

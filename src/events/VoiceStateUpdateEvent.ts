@@ -21,32 +21,29 @@ export default class VoiceStateUpdateEvent extends BaseEvent<'voiceStateUpdate'>
 	public async execute(client: ShiveronClient, oldState: VoiceState, newState: VoiceState): Promise<void> {
 		const channelId = newState.channelId || oldState.channelId;
 
-		if (channelId && oldState.channelId != newState.channelId) {
-			await this.lock
-				.acquire(channelId, async () => {
-					try {
-						const currentGuildOld = await client.guildSettingsService.createOrGetGuildSettings(
-							oldState.guild.id,
-						);
-						const currentGuildNew = await client.guildSettingsService.createOrGetGuildSettings(
-							newState.guild.id,
-						);
-
-						if (currentGuildNew.tempChannelId) {
-							const t = (path: string, vars: Record<string, any> = {}) =>
-								client.i18n.translate(currentGuildNew.lang, path, vars);
-							await handleVoiceChannelJoin(client, t, newState, currentGuildNew);
-						}
-						if (currentGuildOld.tempChannelId) {
-							const t = (path: string, vars: Record<string, any> = {}) =>
-								client.i18n.translate(currentGuildOld.lang, path, vars);
-							await handleVoiceChannelLeave(client, t, oldState, currentGuildOld);
-						}
-					} catch (error) {
-						client.logger.error(`Failed to process ${this.name} : ${error}`);
-					}
-				})
-				.catch((error) => client.logger.error(`Lock Error : ${error}`));
+		if (!channelId || oldState.channelId === newState.channelId) {
+			return;
 		}
+		await this.lock
+			.acquire(channelId, async () => {
+				try {
+					const currentGuildOld = await client.guildSettingsService.createOrGetGuildSettings(
+						oldState.guild.id,
+					);
+					const currentGuildNew = await client.guildSettingsService.createOrGetGuildSettings(
+						newState.guild.id,
+					);
+
+					if (currentGuildNew.tempChannelId) {
+						await handleVoiceChannelJoin(client, newState, currentGuildNew);
+					}
+					if (currentGuildOld.tempChannelId) {
+						await handleVoiceChannelLeave(client, oldState, currentGuildOld);
+					}
+				} catch (error) {
+					client.logger.error(`Failed to process ${this.name} : ${error}`);
+				}
+			})
+			.catch((error) => client.logger.error(`Lock Error : ${error}`));
 	}
 }

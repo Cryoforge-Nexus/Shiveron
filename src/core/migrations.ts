@@ -84,4 +84,10 @@ export const migrations = [
 	CREATE INDEX IF NOT EXISTS voice_a_c_l_member_id ON "voiceACL" ("memberId");
 	CREATE INDEX IF NOT EXISTS voice_a_c_l_owner_id ON "voiceACL" ("ownerId");
 	`,
+	`
+	CREATE TABLE IF NOT EXISTS "userLanguages" (
+		"userId" varchar(255) PRIMARY KEY,
+		locale varchar(255) NOT NULL
+	);
+	`,
 ] as const;

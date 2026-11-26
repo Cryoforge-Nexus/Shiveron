@@ -4,7 +4,6 @@ import {
 	InteractionContextType,
 	PermissionFlagsBits,
 	MessageFlags,
-	GuildMember,
 	time,
 } from 'discord.js';
 import { BaseCommand } from '../../core/BaseCommand.js';
@@ -59,15 +58,19 @@ export default class BanCommand extends BaseCommand {
 		interaction: ChatInputCommandInteraction,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
+		if (!interaction.inCachedGuild()) {
+			await interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+			return;
+		}
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-		const author = interaction.member as GuildMember;
+		const author = interaction.member;
 
-		const target = (await interaction.options.getMember('member')) as GuildMember | null;
+		const target = interaction.options.getMember('member');
 		const timeString = await interaction.options.getString('duration');
 		const reason = await interaction.options.getString('reason');
 
-		if (!validateAuthor(interaction, target, author, ModerationAction.BAN)) {
+		if (!(await validateAuthor(interaction, target, author, t)) || !target) {
 			return;
 		}
 
@@ -83,37 +86,22 @@ export default class BanCommand extends BaseCommand {
 
 		const endDateObject = new Date(Date.now() + bantime);
 		try {
-			let botReply;
-			if (bantime != 0) {
-				client.infractionService.createInfraction({
-					userId: target!.id,
-					guildId: interaction.guildId as string,
-					enforcerId: author.id,
-					type: ModerationAction.BAN,
-					reason: reason,
-					endDate: endDateObject,
-					ended: false,
-				});
-				botReply = t('command.ban.success_temporary', { user: target, endDate: time(endDateObject) });
-			} else {
-				client.infractionService.createInfraction({
-					userId: target!.id,
-					guildId: interaction.guildId!,
-					enforcerId: author.id,
-					type: ModerationAction.BAN,
-					reason: reason,
-				});
-				botReply = t('command.ban.success_permanent', { user: target });
-			}
-
-			if (reason) {
-				target!.ban({ reason: reason });
-			} else {
-				target!.ban();
-			}
-			interaction.editReply({ content: botReply });
+			await target.ban(reason ? { reason } : undefined);
+			const timed = bantime !== 0;
+			await client.infractionService.createInfraction({
+				userId: target.id,
+				guildId: interaction.guildId,
+				enforcerId: author.id,
+				type: ModerationAction.BAN,
+				reason,
+				...(timed ? { endDate: endDateObject, ended: false } : {}),
+			});
+			const content = timed
+				? t('command.ban.success_temporary', { user: target, endDate: time(endDateObject) })
+				: t('command.ban.success_permanent', { user: target });
+			await interaction.editReply({ content });
 		} catch (error) {
-			client.logger.error(`Failed to ban user ${target} from guild ${interaction.guild!.name}`);
+			client.logger.error(`Failed to ban user ${target} from guild ${interaction.guild.name}`);
 			throw error;
 		}
 	}

@@ -52,9 +52,13 @@ export default class SetupCommand extends BaseCommand {
 		interaction: ChatInputCommandInteraction,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
+		if (!interaction.inCachedGuild()) {
+			await interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+			return;
+		}
 		await interaction.deferReply();
 
-		const commandCaller = interaction.member as GuildMember;
+		const commandCaller = interaction.member;
 
 		const { embed: setupEmbed, row: setupRow } = await this.createSetupMessage(client, interaction, t);
 
@@ -75,22 +79,22 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async createSetupMessage(
 		client: ShiveronClient,
-		interaction: Interaction,
+		interaction: Interaction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<{ embed: EmbedBuilder; row: ActionRowBuilder<StringSelectMenuBuilder> }> {
-		const guildSettings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId!);
+		const guildSettings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
 		const setupEmbed = new EmbedBuilder()
 			.setTitle(t('command.setup.embed.title'))
 			.setDescription(t('command.setup.embed.description'))
-			.setThumbnail(client.user!.avatarURL())
+			.setThumbnail(client.user?.avatarURL() ?? null)
 			.setColor('#46d8ef')
 			.addFields({
 				name: t('command.setup.embed.fields.basic_info.name'),
 				value: t('command.setup.embed.fields.basic_info.value', {
 					guildId: interaction.guildId,
-					owner: await interaction.guild!.fetchOwner(),
-					creationDate: time(interaction.guild!.createdAt),
-					memberCount: interaction.guild!.memberCount,
+					owner: await interaction.guild.fetchOwner(),
+					creationDate: time(interaction.guild.createdAt),
+					memberCount: interaction.guild.memberCount,
 				}),
 			})
 			.setFooter({
@@ -123,7 +127,7 @@ export default class SetupCommand extends BaseCommand {
 		currentConfigText.value += t('command.setup.embed.fields.current_config.temp_voice');
 		if (guildSettings.tempChannelId) {
 			currentConfigText.value += t('command.setup.embed.fields.current_config.temp_voice_enabled', {
-				channel: await interaction.guild!.channels.fetch(guildSettings.tempChannelId),
+				channel: await interaction.guild.channels.fetch(guildSettings.tempChannelId),
 			});
 		} else {
 			currentConfigText.value += t('command.setup.embed.fields.current_config.disabled');
@@ -240,38 +244,40 @@ export default class SetupCommand extends BaseCommand {
 		});
 
 		setupCollector.on('collect', async (interaction) => {
+			const selected = interaction.values[0];
+			if (!interaction.inCachedGuild() || !selected) {
+				await interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+				return;
+			}
 			setupCollector.stop('refresh');
+			await interaction.deferReply();
 
-			if (interaction.values.length > 0) {
-				await interaction.deferReply();
-
-				switch (interaction.values[0]) {
-					case 'departure':
-						await this.processDepartureSetup(client, interaction, t, commandCaller);
-						break;
-					case 'temp_voice':
-						await this.processTempVoiceSetup(client, interaction, t, commandCaller);
-						break;
-					case 'max_warnings':
-						await this.processMaxWarningsSetup(client, interaction, t, commandCaller);
-						break;
-					case 'lang':
-						await this.configureLanguage(client, interaction, t, commandCaller);
-						break;
-					case 'auto_translate':
-						await this.processAutoTranslateSetup(client, interaction, t, commandCaller);
-						break;
-					case 'boost_message':
-						await this.processBoostSetup(client, interaction, t, commandCaller);
-						break;
-				}
+			switch (selected) {
+				case 'departure':
+					await this.processDepartureSetup(client, interaction, t, commandCaller);
+					break;
+				case 'temp_voice':
+					await this.processTempVoiceSetup(client, interaction, t, commandCaller);
+					break;
+				case 'max_warnings':
+					await this.processMaxWarningsSetup(client, interaction, t, commandCaller);
+					break;
+				case 'lang':
+					await this.configureLanguage(client, interaction, t, commandCaller);
+					break;
+				case 'auto_translate':
+					await this.processAutoTranslateSetup(client, interaction, t, commandCaller);
+					break;
+				case 'boost_message':
+					await this.processBoostSetup(client, interaction, t, commandCaller);
+					break;
 			}
 
-			if (interaction.values[0] != 'exit') {
-				await this.refreshSetup(client, interaction, commandCaller);
-			} else {
-				interaction.editReply({ content: t('command.setup.result.success_exit') });
+			if (selected === 'exit') {
+				await interaction.editReply({ content: t('command.setup.result.success_exit') });
+				return;
 			}
+			await this.refreshSetup(client, interaction, commandCaller);
 		});
 	}
 
@@ -284,11 +290,11 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async processDepartureSetup(
 		client: ShiveronClient,
-		interaction: StringSelectMenuInteraction,
+		interaction: StringSelectMenuInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
-		if (await client.guildSettingsService.isDepartureOn(interaction.guildId!)) {
+		if (await client.guildSettingsService.isDepartureOn(interaction.guildId)) {
 			const configureButton = new ButtonBuilder()
 				.setCustomId('configure')
 				.setLabel(t('command.setup.button.configure'))
@@ -315,41 +321,41 @@ export default class SetupCommand extends BaseCommand {
 			);
 
 			if (!managementResult) {
-				managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
-			} else {
-				await managementResult.deferReply();
-
-				if (managementResult.customId == 'off') {
-					const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-						guildId: interaction.guildId!,
-						joinChannelId: null,
-						joinMessage: null,
-						leaveChannelId: null,
-						leaveMessage: null,
-						banChannelId: null,
-						banMessage: null,
-					});
-
-					if (updatedSettings) {
-						managementResult.editReply({
-							content: t('command.setup.result.success_disable', {
-								feature: t('command.setup.feature.departure_message'),
-							}),
-						});
-					} else {
-						managementResult.editReply({
-							content: t('command.setup.result.error_generic', {
-								feature: t('command.setup.feature.departure_message'),
-							}),
-						});
-					}
-				} else {
-					await this.configureDepartureMessages(client, managementResult, t, commandCaller);
-				}
+				await managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
+				return;
 			}
-		} else {
-			await this.configureDepartureMessages(client, interaction, t, commandCaller);
+			await managementResult.deferReply();
+
+			if (managementResult.customId == 'off') {
+				const updatedSettings = await client.guildSettingsService.updateGuildSettings({
+					guildId: interaction.guildId,
+					joinChannelId: null,
+					joinMessage: null,
+					leaveChannelId: null,
+					leaveMessage: null,
+					banChannelId: null,
+					banMessage: null,
+				});
+
+				if (updatedSettings) {
+					managementResult.editReply({
+						content: t('command.setup.result.success_disable', {
+							feature: t('command.setup.feature.departure_message'),
+						}),
+					});
+				} else {
+					managementResult.editReply({
+						content: t('command.setup.result.error_generic', {
+							feature: t('command.setup.feature.departure_message'),
+						}),
+					});
+				}
+			} else {
+				await this.configureDepartureMessages(client, managementResult, t, commandCaller);
+			}
+			return;
 		}
+		await this.configureDepartureMessages(client, interaction, t, commandCaller);
 	}
 
 	/**
@@ -361,11 +367,11 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async processTempVoiceSetup(
 		client: ShiveronClient,
-		interaction: StringSelectMenuInteraction,
+		interaction: StringSelectMenuInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
-		if (await client.guildSettingsService.isTempVoiceOn(interaction.guildId!)) {
+		if (await client.guildSettingsService.isTempVoiceOn(interaction.guildId)) {
 			const configureButton = new ButtonBuilder()
 				.setCustomId('configure')
 				.setLabel(t('command.setup.button.configure'))
@@ -390,36 +396,36 @@ export default class SetupCommand extends BaseCommand {
 			);
 
 			if (!managementResult) {
-				managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
-			} else {
-				await managementResult.deferReply();
-
-				if (managementResult.customId == 'off') {
-					const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-						guildId: interaction.guildId!,
-						tempChannelId: null,
-					});
-
-					if (updatedSettings) {
-						managementResult.editReply({
-							content: t('command.setup.result.success_disable', {
-								feature: t('command.setup.feature.temp_voice'),
-							}),
-						});
-					} else {
-						managementResult.editReply({
-							content: t('command.setup.error_generic', {
-								feature: t('command.setup.feature.temp_voice'),
-							}),
-						});
-					}
-				} else {
-					await this.configureTempVoiceChannels(client, managementResult, t, commandCaller);
-				}
+				await managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
+				return;
 			}
-		} else {
-			await this.configureTempVoiceChannels(client, interaction, t, commandCaller);
+			await managementResult.deferReply();
+
+			if (managementResult.customId == 'off') {
+				const updatedSettings = await client.guildSettingsService.updateGuildSettings({
+					guildId: interaction.guildId,
+					tempChannelId: null,
+				});
+
+				if (updatedSettings) {
+					managementResult.editReply({
+						content: t('command.setup.result.success_disable', {
+							feature: t('command.setup.feature.temp_voice'),
+						}),
+					});
+				} else {
+					managementResult.editReply({
+						content: t('command.setup.error_generic', {
+							feature: t('command.setup.feature.temp_voice'),
+						}),
+					});
+				}
+			} else {
+				await this.configureTempVoiceChannels(client, managementResult, t, commandCaller);
+			}
+			return;
 		}
+		await this.configureTempVoiceChannels(client, interaction, t, commandCaller);
 	}
 
 	/**
@@ -431,11 +437,11 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async processMaxWarningsSetup(
 		client: ShiveronClient,
-		interaction: StringSelectMenuInteraction,
+		interaction: StringSelectMenuInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
-		if (await client.guildSettingsService.isMaxWarningsOn(interaction.guildId!)) {
+		if (await client.guildSettingsService.isMaxWarningsOn(interaction.guildId)) {
 			const configureButton = new ButtonBuilder()
 				.setCustomId('configure')
 				.setLabel(t('command.setup.button.configure'))
@@ -460,36 +466,36 @@ export default class SetupCommand extends BaseCommand {
 			);
 
 			if (!managementResult) {
-				managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
-			} else {
-				await managementResult.deferReply();
-
-				if (managementResult.customId == 'off') {
-					const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-						guildId: interaction.guildId!,
-						maxWarnings: null,
-					});
-
-					if (updatedSettings) {
-						managementResult.editReply({
-							content: t('command.setup.result.success_disable', {
-								feature: t('command.setup.feature.max_warnings'),
-							}),
-						});
-					} else {
-						managementResult.editReply({
-							content: t('command.setup.error_generic', {
-								feature: t('command.setup.feature.max_warnings'),
-							}),
-						});
-					}
-				} else {
-					await this.configureMaxWarnings(client, managementResult, t, commandCaller);
-				}
+				await managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
+				return;
 			}
-		} else {
-			await this.configureMaxWarnings(client, interaction, t, commandCaller);
+			await managementResult.deferReply();
+
+			if (managementResult.customId == 'off') {
+				const updatedSettings = await client.guildSettingsService.updateGuildSettings({
+					guildId: interaction.guildId,
+					maxWarnings: null,
+				});
+
+				if (updatedSettings) {
+					managementResult.editReply({
+						content: t('command.setup.result.success_disable', {
+							feature: t('command.setup.feature.max_warnings'),
+						}),
+					});
+				} else {
+					managementResult.editReply({
+						content: t('command.setup.error_generic', {
+							feature: t('command.setup.feature.max_warnings'),
+						}),
+					});
+				}
+			} else {
+				await this.configureMaxWarnings(client, managementResult, t, commandCaller);
+			}
+			return;
 		}
+		await this.configureMaxWarnings(client, interaction, t, commandCaller);
 	}
 
 	/**
@@ -501,11 +507,11 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async processAutoTranslateSetup(
 		client: ShiveronClient,
-		interaction: StringSelectMenuInteraction,
+		interaction: StringSelectMenuInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
-		if (await client.guildSettingsService.isAutoTranslateOn(interaction.guildId!)) {
+		if (await client.guildSettingsService.isAutoTranslateOn(interaction.guildId)) {
 			const configureButton = new ButtonBuilder()
 				.setCustomId('configure')
 				.setLabel(t('command.setup.button.configure'))
@@ -531,36 +537,36 @@ export default class SetupCommand extends BaseCommand {
 			);
 
 			if (!managementResult) {
-				managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
-			} else {
-				await managementResult.deferReply();
-
-				if (managementResult.customId === 'off') {
-					const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-						guildId: interaction.guildId!,
-						autoTranslate: false,
-					});
-
-					if (updatedSettings) {
-						managementResult.editReply({
-							content: t('command.setup.result.success_disable', {
-								feature: t('command.setup.feature.auto_translate'),
-							}),
-						});
-					} else {
-						managementResult.editReply({
-							content: t('command.setup.result.error_generic', {
-								feature: t('command.setup.feature.auto_translate'),
-							}),
-						});
-					}
-				} else {
-					await this.configureAutoTranslate(client, managementResult, t, commandCaller);
-				}
+				await managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
+				return;
 			}
-		} else {
-			await this.configureAutoTranslate(client, interaction, t, commandCaller);
+			await managementResult.deferReply();
+
+			if (managementResult.customId === 'off') {
+				const updatedSettings = await client.guildSettingsService.updateGuildSettings({
+					guildId: interaction.guildId,
+					autoTranslate: false,
+				});
+
+				if (updatedSettings) {
+					managementResult.editReply({
+						content: t('command.setup.result.success_disable', {
+							feature: t('command.setup.feature.auto_translate'),
+						}),
+					});
+				} else {
+					managementResult.editReply({
+						content: t('command.setup.result.error_generic', {
+							feature: t('command.setup.feature.auto_translate'),
+						}),
+					});
+				}
+			} else {
+				await this.configureAutoTranslate(client, managementResult, t, commandCaller);
+			}
+			return;
 		}
+		await this.configureAutoTranslate(client, interaction, t, commandCaller);
 	}
 
 	/**
@@ -572,11 +578,11 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async processBoostSetup(
 		client: ShiveronClient,
-		interaction: StringSelectMenuInteraction,
+		interaction: StringSelectMenuInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
-		if (await client.guildSettingsService.isBoostOn(interaction.guildId!)) {
+		if (await client.guildSettingsService.isBoostOn(interaction.guildId)) {
 			const configureButton = new ButtonBuilder()
 				.setCustomId('configure')
 				.setLabel(t('command.setup.button.configure'))
@@ -603,37 +609,37 @@ export default class SetupCommand extends BaseCommand {
 			);
 
 			if (!managementResult) {
-				managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
-			} else {
-				await managementResult.deferReply();
-
-				if (managementResult.customId == 'off') {
-					const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-						guildId: interaction.guildId!,
-						boostChannelId: null,
-						boostMessage: null,
-					});
-
-					if (updatedSettings) {
-						managementResult.editReply({
-							content: t('command.setup.result.success_disable', {
-								feature: t('command.setup.feature.boost_message'),
-							}),
-						});
-					} else {
-						managementResult.editReply({
-							content: t('command.setup.result.error_generic', {
-								feature: t('command.setup.feature.boost_message'),
-							}),
-						});
-					}
-				} else {
-					await this.configureBoostMessage(client, managementResult, t, commandCaller);
-				}
+				await managementMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
+				return;
 			}
-		} else {
-			await this.configureBoostMessage(client, interaction, t, commandCaller);
+			await managementResult.deferReply();
+
+			if (managementResult.customId == 'off') {
+				const updatedSettings = await client.guildSettingsService.updateGuildSettings({
+					guildId: interaction.guildId,
+					boostChannelId: null,
+					boostMessage: null,
+				});
+
+				if (updatedSettings) {
+					managementResult.editReply({
+						content: t('command.setup.result.success_disable', {
+							feature: t('command.setup.feature.boost_message'),
+						}),
+					});
+				} else {
+					managementResult.editReply({
+						content: t('command.setup.result.error_generic', {
+							feature: t('command.setup.feature.boost_message'),
+						}),
+					});
+				}
+			} else {
+				await this.configureBoostMessage(client, managementResult, t, commandCaller);
+			}
+			return;
 		}
+		await this.configureBoostMessage(client, interaction, t, commandCaller);
 	}
 
 	/**
@@ -645,7 +651,7 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async configureLanguage(
 		client: ShiveronClient,
-		interaction: StringSelectMenuInteraction,
+		interaction: StringSelectMenuInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
@@ -682,19 +688,20 @@ export default class SetupCommand extends BaseCommand {
 			ComponentType.StringSelect,
 		)) as StringSelectMenuInteraction;
 
-		if (!languageSelected) {
+		const locale = languageSelected?.values[0];
+		if (!languageSelected || !locale) {
 			languageMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
 		} else {
 			await languageSelected.deferReply();
 
 			const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-				guildId: interaction.guildId!,
-				lang: languageSelected.values[0]!,
+				guildId: interaction.guildId,
+				lang: locale,
 			});
 
 			if (updatedSettings) {
 				languageSelected.editReply({
-					content: t('command.setup.result.success_enable_lang', { language: languageSelected.values[0]! }),
+					content: t('command.setup.result.success_enable_lang', { language: locale }),
 				});
 			} else {
 				languageSelected.editReply({
@@ -717,6 +724,9 @@ export default class SetupCommand extends BaseCommand {
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
+		if (!interaction.inGuild()) {
+			throw new Error('Setup configuration requires a guild.');
+		}
 		const joinButton = new ButtonBuilder()
 			.setCustomId('join')
 			.setLabel(t('command.setup.button.join'))
@@ -753,7 +763,7 @@ export default class SetupCommand extends BaseCommand {
 			const action = departurePressed.customId;
 			const channelSelection = new ChannelSelectMenuBuilder()
 				.setCustomId('departure_channel')
-				.setMinValues(0)
+				.setMinValues(1)
 				.setMaxValues(1)
 				.setPlaceholder(t('misc.channel_selection'))
 				.addChannelTypes(ChannelType.GuildText);
@@ -773,7 +783,8 @@ export default class SetupCommand extends BaseCommand {
 				ComponentType.ChannelSelect,
 			)) as ChannelSelectMenuInteraction;
 
-			if (!channelSelected) {
+			const channelId = channelSelected?.values[0];
+			if (!channelSelected || !channelId) {
 				departureMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
 			} else {
 				await channelSelected.deferReply();
@@ -800,20 +811,20 @@ export default class SetupCommand extends BaseCommand {
 
 					if (action == 'join') {
 						updatedSettings = await client.guildSettingsService.updateGuildSettings({
-							guildId: interaction.guildId!,
-							joinChannelId: channelSelected.values[0]!,
+							guildId: interaction.guildId,
+							joinChannelId: channelId,
 							joinMessage: newMessage.content,
 						});
 					} else if (action == 'leave') {
 						updatedSettings = await client.guildSettingsService.updateGuildSettings({
-							guildId: interaction.guildId!,
-							leaveChannelId: channelSelected.values[0]!,
+							guildId: interaction.guildId,
+							leaveChannelId: channelId,
 							leaveMessage: newMessage.content,
 						});
 					} else {
 						updatedSettings = await client.guildSettingsService.updateGuildSettings({
-							guildId: interaction.guildId!,
-							banChannelId: channelSelected.values[0]!,
+							guildId: interaction.guildId,
+							banChannelId: channelId,
 							banMessage: newMessage.content,
 						});
 					}
@@ -850,9 +861,12 @@ export default class SetupCommand extends BaseCommand {
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
+		if (!interaction.inGuild()) {
+			throw new Error('Setup configuration requires a guild.');
+		}
 		const channelSelection = new ChannelSelectMenuBuilder()
 			.setCustomId('departure_channel')
-			.setMinValues(0)
+			.setMinValues(1)
 			.setMaxValues(1)
 			.setPlaceholder(t('misc.channel_selection'))
 			.addChannelTypes(ChannelType.GuildVoice);
@@ -870,24 +884,25 @@ export default class SetupCommand extends BaseCommand {
 			ComponentType.ChannelSelect,
 		)) as ChannelSelectMenuInteraction;
 
-		if (!channelSelected) {
+		const channelId = channelSelected?.values[0];
+		if (!channelSelected || !channelId) {
 			await channelSelectionMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
 		} else {
 			await channelSelected.deferReply();
 
 			const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-				guildId: interaction.guildId!,
-				tempChannelId: channelSelected.values[0]!,
+				guildId: interaction.guildId,
+				tempChannelId: channelId,
 			});
 
 			if (updatedSettings) {
 				await channelSelected.editReply({
 					content: t('command.setup.result.success_enable_temp_voice', {
-						channel: channelSelected.values[0]!,
+						channel: channelId,
 					}),
 				});
 			} else {
-				await channelSelected!.editReply({
+				await channelSelected.editReply({
 					content: t('command.setup.result.error_generic', { action: t('command.setup.button.temp_voice') }),
 				});
 			}
@@ -907,6 +922,9 @@ export default class SetupCommand extends BaseCommand {
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
+		if (!interaction.inGuild()) {
+			throw new Error('Setup configuration requires a guild.');
+		}
 		const channel = interaction.channel;
 
 		if (channel instanceof TextChannel) {
@@ -922,7 +940,7 @@ export default class SetupCommand extends BaseCommand {
 				const newNbWarnings = parseFloat(answer.content);
 
 				const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-					guildId: interaction.guildId!,
+					guildId: interaction.guildId,
 					maxWarnings: newNbWarnings,
 				});
 
@@ -954,7 +972,10 @@ export default class SetupCommand extends BaseCommand {
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
-		const currentSettings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId!);
+		if (!interaction.inGuild()) {
+			throw new Error('Setup configuration requires a guild.');
+		}
+		const currentSettings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
 		const currentBlacklistText = this.formatAutoTranslateBlacklist(currentSettings, t);
 
 		const channelSelection = new ChannelSelectMenuBuilder()
@@ -1019,7 +1040,7 @@ export default class SetupCommand extends BaseCommand {
 		const selectedUsers = [...mentionableSelected.users.keys()];
 		const selectedRoles = [...mentionableSelected.roles.keys()];
 		const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-			guildId: interaction.guildId!,
+			guildId: interaction.guildId,
 			autoTranslate: true,
 			autoTranslateBlacklist: selectedChannels.length > 0 ? selectedChannels : null,
 			autoTranslateUserBlacklist: selectedUsers.length > 0 ? selectedUsers : null,
@@ -1082,9 +1103,12 @@ export default class SetupCommand extends BaseCommand {
 		t: (path: string, vars?: Record<string, any>) => string,
 		commandCaller: GuildMember,
 	): Promise<void> {
+		if (!interaction.inGuild()) {
+			throw new Error('Setup configuration requires a guild.');
+		}
 		const channelSelection = new ChannelSelectMenuBuilder()
 			.setCustomId('boost_channel')
-			.setMinValues(0)
+			.setMinValues(1)
 			.setMaxValues(1)
 			.setPlaceholder(t('misc.channel_selection'))
 			.addChannelTypes(ChannelType.GuildText);
@@ -1102,7 +1126,8 @@ export default class SetupCommand extends BaseCommand {
 			ComponentType.ChannelSelect,
 		)) as ChannelSelectMenuInteraction;
 
-		if (!channelSelected) {
+		const channelId = channelSelected?.values[0];
+		if (!channelSelected || !channelId) {
 			channelSelectionMessage.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
 		} else {
 			await channelSelected.deferReply();
@@ -1120,8 +1145,8 @@ export default class SetupCommand extends BaseCommand {
 					newMessageQuestion.reply({ content: t('misc.interaction_expired', { seconds: 60 }) });
 				} else {
 					const updatedSettings = await client.guildSettingsService.updateGuildSettings({
-						guildId: interaction.guildId!,
-						boostChannelId: channelSelected.values[0]!,
+						guildId: interaction.guildId,
+						boostChannelId: channelId,
 						boostMessage: newMessage.content,
 					});
 
@@ -1154,11 +1179,11 @@ export default class SetupCommand extends BaseCommand {
 	 */
 	private async refreshSetup(
 		client: ShiveronClient,
-		interaction: StringSelectMenuInteraction,
+		interaction: StringSelectMenuInteraction<'cached'>,
 		commandCaller: GuildMember,
 	): Promise<void> {
-		const guildSettings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId!);
-		const t = client.i18n.getTranslator(guildSettings.lang);
+		const guildSettings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
+		const t = await client.getUserTranslator(commandCaller.id, guildSettings.lang);
 
 		const { embed: setupEmbed, row: setupRow } = await this.createSetupMessage(client, interaction, t);
 		const channel = interaction.channel;

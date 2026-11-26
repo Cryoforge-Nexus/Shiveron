@@ -1,9 +1,9 @@
-import { GuildMember, TextChannel } from 'discord.js';
+import { DiscordAPIError, escapeMarkdown, GuildMember, RESTJSONErrorCodes, TextChannel } from 'discord.js';
 import { BaseEvent } from '../core/BaseEvent.js';
 import { ShiveronClient } from '../core/ShiveronClient.js';
 import { interpolate } from '../utils/formatters.js';
 
-/** Fires when a new member joins a guild. Sends a configured join message if one is set. */
+/** Fires when a new member joins a guild. Sends the configured welcome message and prompts new members for a language. */
 export default class GuildMemberAddEvent extends BaseEvent<'guildMemberAdd'> {
 	public readonly name = 'guildMemberAdd';
 	public once = false;
@@ -17,11 +17,15 @@ export default class GuildMemberAddEvent extends BaseEvent<'guildMemberAdd'> {
 		try {
 			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(member.guild.id);
 
-			if (currentGuild.joinChannelId) {
+			if (!member.user.bot) {
+				void this.promptForLanguage(client, member, currentGuild.lang);
+			}
+
+			if (currentGuild.joinChannelId && currentGuild.joinMessage) {
 				const joinChannel = (await member.guild.channels.fetch(currentGuild.joinChannelId)) as TextChannel;
 
 				joinChannel.send(
-					interpolate(currentGuild.joinMessage!, {
+					interpolate(currentGuild.joinMessage, {
 						user: member,
 						server: member.guild,
 						memberCount: member.guild.memberCount,
@@ -32,6 +36,25 @@ export default class GuildMemberAddEvent extends BaseEvent<'guildMemberAdd'> {
 			}
 		} catch (error) {
 			client.logger.error(`Failed to process ${this.name} : ${error}`);
+		}
+	}
+
+	/** Sends the optional onboarding DM independently of the public welcome message. */
+	private async promptForLanguage(client: ShiveronClient, member: GuildMember, guildLocale: string): Promise<void> {
+		try {
+			if (await client.userLanguageService.getLocale(member.id)) {
+				return;
+			}
+			const t = client.i18n.getTranslator(guildLocale);
+			await member.send({
+				content: t('command.language.prompt', { server: escapeMarkdown(member.guild.name) }),
+				allowedMentions: { parse: [] },
+			});
+		} catch (error) {
+			if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.CannotSendMessagesToThisUser) {
+				return;
+			}
+			client.logger.warn('Failed to prompt a new member for a language: ' + error);
 		}
 	}
 }

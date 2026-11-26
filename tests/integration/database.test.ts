@@ -6,6 +6,7 @@ import { Database } from '../../src/core/Database.js';
 import { ShiveronLogger } from '../../src/core/ShiveronLogger.js';
 import { GuildSettingsService } from '../../src/services/GuildSettingsService.js';
 import { InfractionService } from '../../src/services/InfractionService.js';
+import { UserLanguageService } from '../../src/services/UserLanguageService.js';
 import { VoiceService } from '../../src/services/VoiceService.js';
 import { ModerationAction } from '../../src/utils/discord/moderation.js';
 
@@ -28,6 +29,14 @@ test(
 		const voice = new VoiceService(db.pool, logger);
 		const infractions = new InfractionService(db.pool, logger);
 		const guildId = randomUUID();
+		const languages = new UserLanguageService(db.pool);
+		assert.equal(await languages.getLocale(guildId), null);
+		await languages.setLocale(guildId, 'fr');
+		assert.equal(await languages.getLocale(guildId), 'fr');
+		await languages.setLocale(guildId, 'de');
+		assert.equal(await languages.getLocale(guildId), 'de');
+		await languages.setLocale(guildId, null);
+		assert.equal(await languages.getLocale(guildId), null);
 		const ownerId = 'owner';
 		const memberId = 'member';
 

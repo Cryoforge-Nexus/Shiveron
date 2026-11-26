@@ -3,9 +3,9 @@ import {
 	ChatInputCommandInteraction,
 	InteractionContextType,
 	PermissionFlagsBits,
-	GuildMember,
 	EmbedBuilder,
 	time,
+	MessageFlags,
 } from 'discord.js';
 import { BaseCommand } from '../../core/BaseCommand.js';
 import { ShiveronClient } from '../../core/ShiveronClient.js';
@@ -83,14 +83,18 @@ export default class InfractionCommand extends BaseCommand {
 		interaction: ChatInputCommandInteraction,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
+		if (!interaction.inCachedGuild()) {
+			await interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+			return;
+		}
 		await interaction.deferReply();
 
 		const selectedOption = interaction.options.getSubcommand();
-		if (selectedOption == 'list') {
-			this.infractionList(client, interaction, t);
-		} else {
-			this.infractionRemove(client, interaction, t);
+		if (selectedOption === 'list') {
+			await this.infractionList(client, interaction, t);
+			return;
 		}
+		await this.infractionRemove(client, interaction, t);
 	}
 
 	/**
@@ -101,102 +105,103 @@ export default class InfractionCommand extends BaseCommand {
 	 */
 	private async infractionList(
 		client: ShiveronClient,
-		interaction: ChatInputCommandInteraction,
+		interaction: ChatInputCommandInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
-		const target = interaction.options.getMember('member') as GuildMember | null;
+		const target = interaction.options.getMember('member');
 		const embeds: EmbedBuilder[] = [];
 
-		if (!validateTarget(interaction, target)) {
+		if (!target) {
+			await validateTarget(interaction, target, t);
 			return;
 		}
 
-		const infractionList = await client.infractionService.getUserInfractions(target!.id, interaction.guildId!);
+		const infractionList = await client.infractionService.getUserInfractions(target.id, interaction.guildId);
 
-		if (infractionList.length != 0) {
-			const warnCount = await client.infractionService.countUserInfractionsByType(
-				target!.id,
-				interaction.guildId!,
-				ModerationAction.WARN,
-			);
+		if (infractionList.length === 0) {
+			await interaction.editReply({ content: t('command.infraction.list.empty', { user: target }) });
+			return;
+		}
+		const warnCount = await client.infractionService.countUserInfractionsByType(
+			target.id,
+			interaction.guildId,
+			ModerationAction.WARN,
+		);
 
-			const timeoutCount = await client.infractionService.countUserInfractionsByType(
-				target!.id,
-				interaction.guildId!,
-				ModerationAction.TIMEOUT,
-			);
+		const timeoutCount = await client.infractionService.countUserInfractionsByType(
+			target.id,
+			interaction.guildId,
+			ModerationAction.TIMEOUT,
+		);
 
-			const kickCount = await client.infractionService.countUserInfractionsByType(
-				target!.id,
-				interaction.guildId!,
-				ModerationAction.KICK,
-			);
+		const kickCount = await client.infractionService.countUserInfractionsByType(
+			target.id,
+			interaction.guildId,
+			ModerationAction.KICK,
+		);
 
-			const banCount = await client.infractionService.countUserInfractionsByType(
-				target!.id,
-				interaction.guildId!,
-				ModerationAction.BAN,
-			);
+		const banCount = await client.infractionService.countUserInfractionsByType(
+			target.id,
+			interaction.guildId,
+			ModerationAction.BAN,
+		);
 
-			let counter = 0;
-			let embed = new EmbedBuilder()
-				.setTitle(t('command.infraction.list.embed.title', { user: target!.displayName }))
-				.setDescription(
-					t('command.infraction.list.embed.description', { warnCount, timeoutCount, kickCount, banCount }),
-				)
-				.setColor('#46d8ef')
-				.setThumbnail(target!.displayAvatarURL());
+		let counter = 0;
+		let embed = new EmbedBuilder()
+			.setTitle(t('command.infraction.list.embed.title', { user: target.displayName }))
+			.setDescription(
+				t('command.infraction.list.embed.description', { warnCount, timeoutCount, kickCount, banCount }),
+			)
+			.setColor('#46d8ef')
+			.setThumbnail(target.displayAvatarURL());
 
-			for (let i = 0; i < infractionList.length; i++) {
-				const row = infractionList[i]!;
-				const infractionDate = new Date(row.createdAt);
+		for (const [i, row] of infractionList.entries()) {
+			const infractionDate = new Date(row.createdAt);
 
-				let stringValue = t('command.infraction.list.embed.row_main', {
-					infractionId: row.id,
-					type: row.type,
-					enforcerId: await interaction.guild!.members.fetch(row.enforcerId),
+			let stringValue = t('command.infraction.list.embed.row_main', {
+				infractionId: row.id,
+				type: row.type,
+				enforcerId: await interaction.guild.members.fetch(row.enforcerId),
+			});
+
+			const endDate = row.endDate;
+			if (!row.ended && endDate) {
+				stringValue += t('command.infraction.list.embed.row_expiration', {
+					endDate: time(endDate, 'R'),
 				});
-
-				if (row.ended === false && row.endDate) {
-					stringValue += t('command.infraction.list.embed.row_expiration', {
-						endDate: time(row.endDate, 'R'),
-					});
-				}
-				if (row.reason) {
-					stringValue += `\n\`\`\`\n${row.reason}\n\`\`\``;
-				} else {
-					stringValue += t('command.infraction.list.embed.row_no_reason');
-				}
-
-				embed.addFields({
-					name: time(infractionDate, 'F'),
-					value: stringValue,
-					inline: false,
-				});
-
-				counter++;
-				if (counter >= 5 || i == infractionList.length - 1) {
-					embeds.push(embed);
-					embed = new EmbedBuilder()
-						.setTitle(t('command.infraction.list.embed.title', { user: target!.displayName }))
-						.setDescription(
-							t('command.infraction.list.embed.description', {
-								warnCount,
-								timeoutCount,
-								kickCount,
-								banCount,
-							}),
-						)
-						.setColor('#46d8ef')
-						.setThumbnail(target!.displayAvatarURL());
-					counter = 0;
-				}
+			}
+			if (row.reason) {
+				stringValue += `\n\`\`\`\n${row.reason}\n\`\`\``;
+			} else {
+				stringValue += t('command.infraction.list.embed.row_no_reason');
 			}
 
-			paginateFromInteraction(client, interaction, embeds, INTERACTION_TIMEOUT_MS);
-		} else {
-			interaction.editReply({ content: t('command.infraction.list.empty', { user: target }) });
+			embed.addFields({
+				name: time(infractionDate, 'F'),
+				value: stringValue,
+				inline: false,
+			});
+
+			counter++;
+			if (counter >= 5 || i == infractionList.length - 1) {
+				embeds.push(embed);
+				embed = new EmbedBuilder()
+					.setTitle(t('command.infraction.list.embed.title', { user: target.displayName }))
+					.setDescription(
+						t('command.infraction.list.embed.description', {
+							warnCount,
+							timeoutCount,
+							kickCount,
+							banCount,
+						}),
+					)
+					.setColor('#46d8ef')
+					.setThumbnail(target.displayAvatarURL());
+				counter = 0;
+			}
 		}
+
+		await paginateFromInteraction(client, interaction, embeds, INTERACTION_TIMEOUT_MS);
 	}
 
 	/**
@@ -207,17 +212,18 @@ export default class InfractionCommand extends BaseCommand {
 	 */
 	private async infractionRemove(
 		client: ShiveronClient,
-		interaction: ChatInputCommandInteraction,
+		interaction: ChatInputCommandInteraction<'cached'>,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
-		const target = interaction.options.getMember('member') as GuildMember | null;
-		const infractionId = interaction.options.getInteger('id');
+		const target = interaction.options.getMember('member');
+		const infractionId = interaction.options.getInteger('id', true);
 
-		if (!validateTarget(interaction, target)) {
+		if (!target) {
+			await validateTarget(interaction, target, t);
 			return;
 		}
 
-		const removedLine = await client.infractionService.deleteInfraction(infractionId!);
+		const removedLine = await client.infractionService.deleteInfraction(infractionId);
 
 		if (removedLine) {
 			interaction.editReply({ content: t('command.infraction.remove.success', { infractionId, user: target }) });

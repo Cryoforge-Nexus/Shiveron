@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,6 +17,7 @@ before(() => {
 		JSON.stringify({ greet: 'Hello ${name}', nested: { deep: 'en deep' }, onlyEn: 'only en' }),
 	);
 	fs.writeFileSync(path.join(workDir, 'dist/locales/fr.json'), JSON.stringify({ greet: 'Bonjour ${name}' }));
+	fs.writeFileSync(path.join(workDir, 'dist/locales/de.json'), JSON.stringify({ greet: 'Hallo ${name}' }));
 	fs.writeFileSync(path.join(workDir, 'dist/locales/notes.txt'), 'not a locale');
 
 	process.chdir(workDir);
@@ -41,8 +42,15 @@ test('an unknown locale falls back to en', () => {
 	assert.equal(i18n.translate('xx', 'greet', { name: 'Ada' }), 'Hello Ada');
 });
 
-test('a key a locale lacks surfaces the raw path', () => {
-	assert.equal(i18n.translate('fr', 'onlyEn'), 'onlyEn');
+test('a missing personal translation falls back to the guild and then English', () => {
+	const t = i18n.getTranslator('de', 'fr');
+	assert.equal(t('greet', { name: 'Ada' }), 'Hallo Ada');
+	const missingPersonal = i18n.getTranslator('xx', 'fr');
+	assert.equal(missingPersonal('greet', { name: 'Ada' }), 'Bonjour Ada');
+	assert.equal(t('onlyEn'), 'only en');
+	assert.equal(i18n.translate('fr', 'onlyEn'), 'only en');
+});
+test('a key missing in all locales surfaces the raw path', () => {
 	assert.equal(i18n.translate('en', 'nested'), 'nested');
 	assert.equal(i18n.translate('en', 'nested.deep.deeper'), 'nested.deep.deeper');
 });

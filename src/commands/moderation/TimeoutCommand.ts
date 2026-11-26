@@ -4,7 +4,6 @@ import {
 	PermissionFlagsBits,
 	InteractionContextType,
 	MessageFlags,
-	GuildMember,
 	time,
 } from 'discord.js';
 import { BaseCommand } from '../../core/BaseCommand.js';
@@ -62,15 +61,19 @@ export default class TimeoutCommand extends BaseCommand {
 		interaction: ChatInputCommandInteraction,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
+		if (!interaction.inCachedGuild()) {
+			await interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+			return;
+		}
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-		const author = interaction.member as GuildMember;
+		const author = interaction.member;
 
-		const target = (await interaction.options.getMember('member')) as GuildMember | null;
+		const target = interaction.options.getMember('member');
 		const timeString = interaction.options.getString('time');
 		const reason = await interaction.options.getString('reason');
 
-		if (!validateAuthor(interaction, target, author, ModerationAction.TIMEOUT)) {
+		if (!(await validateAuthor(interaction, target, author, t)) || !target) {
 			return;
 		}
 
@@ -79,20 +82,21 @@ export default class TimeoutCommand extends BaseCommand {
 			try {
 				timeoutTime = timeFromString(timeString) as number;
 				if (timeoutTime > DISCORD_MAX_TIMEOUT_MS) {
-					interaction.editReply({ content: t('command.timeout.error_max_limit') });
+					await interaction.editReply({ content: t('command.timeout.error_max_limit') });
 					return;
 				}
 			} catch (_error) {
-				interaction.editReply({ content: t('error.invalid_time_format') });
+				await interaction.editReply({ content: t('error.invalid_time_format') });
 				return;
 			}
 		}
 
 		const endDateObject = new Date(Date.now() + timeoutTime);
 		try {
-			client.infractionService.createInfraction({
-				userId: target!.id,
-				guildId: interaction.guildId as string,
+			await target.timeout(timeoutTime, reason ?? undefined);
+			await client.infractionService.createInfraction({
+				userId: target.id,
+				guildId: interaction.guildId,
 				enforcerId: author.id,
 				type: ModerationAction.TIMEOUT,
 				reason: reason,
@@ -100,16 +104,11 @@ export default class TimeoutCommand extends BaseCommand {
 				ended: false,
 			});
 
-			if (reason) {
-				target!.timeout(timeoutTime, reason);
-			} else {
-				target!.timeout(timeoutTime);
-			}
-			interaction.editReply({
+			await interaction.editReply({
 				content: t('command.timeout.success', { user: target, endDate: time(endDateObject) }),
 			});
 		} catch (error) {
-			client.logger.error(`Failed to timeout user ${target} from guild ${interaction.guild!.name}`);
+			client.logger.error(`Failed to timeout user ${target} from guild ${interaction.guild.name}`);
 			throw error;
 		}
 	}

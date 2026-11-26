@@ -12,7 +12,8 @@ import { InfractionService } from '../services/InfractionService.js';
 import { getConfig } from '../utils/config.js';
 import { BOT_PRESENCE_TEXT, INFRACTION_EXPIRY_CHECK_INTERVAL_MS } from '../utils/constants.js';
 import { CollectorManager } from '../events/voice/CollectorManager.js';
-import { I18N } from './I18N.js';
+import { I18N, type Translator } from './I18N.js';
+import { UserLanguageService } from '../services/UserLanguageService.js';
 import { LibreTranslateService } from '../services/LibreTranslateService.js';
 
 /** The main Discord bot client. Extends discord.js Client with command/event loading, service access, and i18n support. */
@@ -22,6 +23,8 @@ export class ShiveronClient extends Client {
 	private db: Database;
 	public collectorManager: CollectorManager;
 	public guildSettingsService: GuildSettingsService;
+	/** Stores preferences shared across all servers. */
+	public readonly userLanguageService: UserLanguageService;
 	public infractionService: InfractionService;
 	public voiceService: VoiceService;
 	public i18n: I18N;
@@ -45,12 +48,37 @@ export class ShiveronClient extends Client {
 		this.commands = new Collection();
 		this.logger = new ShiveronLogger();
 		this.db = new Database(this.logger);
+		this.userLanguageService = new UserLanguageService(this.db.pool);
 		this.collectorManager = new CollectorManager();
 		this.guildSettingsService = new GuildSettingsService(this.db.pool, this.logger);
 		this.infractionService = new InfractionService(this.db.pool, this.logger);
 		this.voiceService = new VoiceService(this.db.pool, this.logger);
 		this.i18n = new I18N();
 		this.libreTranslate = new LibreTranslateService(this.logger);
+	}
+
+	/**
+	 * Resolves a preference while preserving the default when the lookup fails.
+	 * @param userId - Discord ID of the member.
+	 * @returns The stored language, or null to use server defaults.
+	 */
+	public async getPreferredLocale(userId: string): Promise<string | null> {
+		try {
+			return await this.userLanguageService.getLocale(userId);
+		} catch (error) {
+			this.logger.error('Failed to read a personal language preference: ' + error);
+			return null;
+		}
+	}
+
+	/**
+	 * Binds personal, server and English fallback for a command or an owned channel.
+	 * @param userId - Discord ID of the member.
+	 * @param guildLocale - The server's configured locale, if any.
+	 * @returns The translator for the member.
+	 */
+	public async getUserTranslator(userId: string, guildLocale = 'en'): Promise<Translator> {
+		return this.i18n.getTranslator((await this.getPreferredLocale(userId)) ?? guildLocale, guildLocale);
 	}
 
 	/**
@@ -67,7 +95,7 @@ export class ShiveronClient extends Client {
 			async () => this.infractionService.checkExpiredInfractions(this),
 			INFRACTION_EXPIRY_CHECK_INTERVAL_MS,
 		);
-		this.user!.setPresence({
+		this.user?.setPresence({
 			activities: [
 				{
 					name: BOT_PRESENCE_TEXT,
@@ -166,23 +194,22 @@ export class ShiveronClient extends Client {
 	 * Deploys all loaded slash commands to Discord via the REST API. Deploys to a specific guild in development mode, or globally otherwise.
 	 */
 	private async registerSlashCommands(): Promise<void> {
-		const rest = new REST({ version: '10' }).setToken(getConfig('DISCORD_TOKEN')!);
+		const rest = new REST({ version: '10' }).setToken(getConfig('DISCORD_TOKEN'));
 		const commandsArray = Array.from(this.commands.values()).map((cmd) => cmd.data.toJSON());
 
-		if (getConfig('NODE_ENV') === 'development') {
-			if (!getConfig('DISCORD_GUILD_ID')) {
-				this.logger.warn('DISCORD_GUILD_ID is not set. Skipping guild command registration.');
-				return;
-			}
-			await rest.put(
-				Routes.applicationGuildCommands(getConfig('DISCORD_CLIENT_ID')!, getConfig('DISCORD_GUILD_ID')!),
-				{ body: commandsArray },
-			);
-			this.logger.info(`Deployed ${commandsArray.length} commands to guild ${getConfig('DISCORD_GUILD_ID')}.`);
-		} else {
-			await rest.put(Routes.applicationCommands(getConfig('DISCORD_CLIENT_ID')!), { body: commandsArray });
-			this.logger.info(`Deployed ${commandsArray.length} commands globally.`);
+		const development = getConfig('NODE_ENV') === 'development';
+		const guildId = development ? getConfig('DISCORD_GUILD_ID') : '';
+		if (development && !guildId) {
+			this.logger.warn('DISCORD_GUILD_ID not set. Skipping guild command registration.');
+			return;
 		}
+		const applicationId = getConfig('DISCORD_CLIENT_ID');
+		const route = development
+			? Routes.applicationGuildCommands(applicationId, guildId)
+			: Routes.applicationCommands(applicationId);
+		await rest.put(route, { body: commandsArray });
+		const destination = development ? 'in guild ' + guildId : 'globally';
+		this.logger.info('Deployed ' + commandsArray.length + ' commands ' + destination + '.');
 	}
 
 	/**

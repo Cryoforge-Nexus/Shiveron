@@ -4,7 +4,6 @@ import {
 	InteractionContextType,
 	PermissionFlagsBits,
 	MessageFlags,
-	GuildMember,
 } from 'discord.js';
 import { BaseCommand } from '../../core/BaseCommand.js';
 import { ShiveronClient } from '../../core/ShiveronClient.js';
@@ -48,50 +47,55 @@ export default class WarnCommand extends BaseCommand {
 		interaction: ChatInputCommandInteraction,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
+		if (!interaction.inCachedGuild()) {
+			await interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+			return;
+		}
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-		const author = interaction.member as GuildMember;
+		const author = interaction.member;
 
-		const target = interaction.options.getMember('member') as GuildMember | null;
+		const target = interaction.options.getMember('member');
 		const reason = interaction.options.getString('reason');
 
-		if (!validateAuthor(interaction, target, author, ModerationAction.BAN)) {
+		if (!(await validateAuthor(interaction, target, author, t)) || !target) {
 			return;
 		}
 
 		try {
 			const warnCount =
 				(await client.infractionService.countUserInfractionsByType(
-					target!.id,
-					interaction.guildId!,
+					target.id,
+					interaction.guildId,
 					ModerationAction.WARN,
 				)) + 1;
 
-			client.infractionService.createInfraction({
-				userId: target!.id,
-				guildId: interaction.guildId!,
+			await client.infractionService.createInfraction({
+				userId: target.id,
+				guildId: interaction.guildId,
 				enforcerId: author.id,
 				type: ModerationAction.WARN,
 				reason: reason,
 			});
 
-			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId!);
+			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
 
-			if (currentGuild.maxWarnings == warnCount) {
-				client.infractionService.createInfraction({
-					userId: target!.id,
-					guildId: interaction.guildId!,
+			if (currentGuild.maxWarnings === warnCount) {
+				const banReason = t('command.warn.ban_reason');
+				await target.ban({ reason: banReason });
+				await client.infractionService.createInfraction({
+					userId: target.id,
+					guildId: interaction.guildId,
 					enforcerId: author.id,
 					type: ModerationAction.BAN,
-					reason: t('command.warn.ban_reason'),
+					reason: banReason,
 				});
-				target?.ban({ reason: t('command.warn.ban_reason') });
-				interaction.editReply({ content: t('command.warn.success_banned', { user: target }) });
+				await interaction.editReply({ content: t('command.warn.success_banned', { user: target }) });
 			} else {
-				interaction.editReply({ content: t('command.warn.success', { user: target, warnCount }) });
+				await interaction.editReply({ content: t('command.warn.success', { user: target, warnCount }) });
 			}
 		} catch (error) {
-			client.logger.error(`Failed to warn user ${target} from guild ${interaction.guild!.name}`);
+			client.logger.error(`Failed to warn user ${target} from guild ${interaction.guild.name}`);
 			throw error;
 		}
 	}

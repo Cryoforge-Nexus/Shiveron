@@ -1,5 +1,4 @@
-import { ChannelType, Guild, GuildChannelManager, GuildMember, VoiceChannel, VoiceState } from 'discord.js';
-import { type Translator } from '../../core/I18N.js';
+import { ChannelType, Guild, GuildChannelManager, VoiceChannel, VoiceState } from 'discord.js';
 import { ShiveronClient } from '../../core/ShiveronClient.js';
 import type { GuildSettings } from '../../models/GuildSettings.js';
 import { createChannelControlMessage } from './controlMessage.js';
@@ -9,13 +8,11 @@ import { attachControlCollector, createAutoMessageDeletion } from './controls.js
 /**
  * Handles a member joining a voice channel. Creates a new temp channel if they joined the trigger channel, or adds them to the successor list if they joined an existing temp channel.
  * @param client - The bot client instance.
- * @param t - Translation function for the guild's locale.
  * @param newState - The member's new voice state (channel they joined).
  * @param guildSettings - The guild settings, used to identify the temp channel trigger.
  */
 export async function handleVoiceChannelJoin(
 	client: ShiveronClient,
-	t: Translator,
 	newState: VoiceState,
 	guildSettings: GuildSettings,
 ): Promise<void> {
@@ -25,7 +22,7 @@ export async function handleVoiceChannelJoin(
 
 	if (newState.channelId == guildSettings.tempChannelId) {
 		try {
-			const newChannelId = await createTempChannel(client, t, newState);
+			const newChannelId = await createTempChannel(client, newState, guildSettings.lang);
 			client.logger.debug(
 				`Created a new temporary voice channel ${newChannelId} in guild ${newState.guild.id} for user ${newState.member.id}`,
 			);
@@ -55,21 +52,20 @@ export async function handleVoiceChannelJoin(
 /**
  * Handles a member leaving a voice channel. Deletes the temp channel if empty, transfers ownership if the owner left while others remain, or removes the member from the successor list.
  * @param client - The bot client instance.
- * @param t - Translation function for the guild's locale.
  * @param oldState - The member's old voice state (channel they left).
  * @param guildSettings - The guild settings for the guild of the channel that was left.
  */
 export async function handleVoiceChannelLeave(
 	client: ShiveronClient,
-	t: Translator,
 	oldState: VoiceState,
 	guildSettings: GuildSettings,
 ): Promise<void> {
-	if (!oldState.member || !(oldState.channel instanceof VoiceChannel)) {
+	const triggerChannelId = guildSettings.tempChannelId;
+	if (!oldState.member || !(oldState.channel instanceof VoiceChannel) || !triggerChannelId) {
 		return;
 	}
 
-	const tempVoice = await client.voiceService.getTempVoiceByChannelId(oldState.channelId!);
+	const tempVoice = await client.voiceService.getTempVoiceByChannelId(oldState.channel.id);
 	if (!tempVoice) {
 		return;
 	}
@@ -82,7 +78,7 @@ export async function handleVoiceChannelLeave(
 				oldState.guild.channels,
 				oldState.member.id,
 				oldState.channel,
-				guildSettings.tempChannelId!,
+				triggerChannelId,
 			);
 			client.logger.debug(
 				`Deleted a temporary voice channel ${oldState.channel.id} in guild ${oldState.guild.id}`,
@@ -91,17 +87,22 @@ export async function handleVoiceChannelLeave(
 			client.logger.error('An error occured while deleting a temporary voice channel');
 			throw error;
 		}
-	} else if (oldState.member.id == tempVoice.ownerId) {
+		return;
+	}
+	if (oldState.member.id === tempVoice.ownerId) {
+		if (!tempVoice.channelControlMessageId) {
+			throw new Error('Temporary voice channel is missing its control message ID.');
+		}
 		try {
 			const newOwnerId = await changeTempChannelOwner(
 				client,
-				t,
 				oldState.guild,
+				guildSettings.lang,
 				tempVoice.ownerId,
 				tempVoice.successorIds,
-				guildSettings.tempChannelId!,
+				triggerChannelId,
 				oldState.channel,
-				tempVoice.channelControlMessageId!,
+				tempVoice.channelControlMessageId,
 			);
 			client.logger.debug(
 				`Transferred ownership of a temporary voice channel ${oldState.channel.id} in guild ${oldState.guild.id} from ${tempVoice.ownerId} to ${newOwnerId}`,
@@ -110,36 +111,40 @@ export async function handleVoiceChannelLeave(
 			client.logger.error('An error occured while transfering ownership of a temporary voice channel');
 			throw error;
 		}
-	} else {
-		const index = tempVoice.successorIds.indexOf(oldState.member.id);
-		if (index != -1) {
-			tempVoice.successorIds.splice(index, 1);
-			client.voiceService.updateTempVoice({
-				guildId: tempVoice.guildId,
-				ownerId: tempVoice.ownerId,
-				successorIds: tempVoice.successorIds,
-			});
-			client.logger.debug(
-				`Removed user ${oldState.member.id} from the successor list of channel ${oldState.channelId} in guild ${oldState.guild.id}`,
-			);
-		}
+		return;
+	}
+	const index = tempVoice.successorIds.indexOf(oldState.member.id);
+	if (index != -1) {
+		tempVoice.successorIds.splice(index, 1);
+		client.voiceService.updateTempVoice({
+			guildId: tempVoice.guildId,
+			ownerId: tempVoice.ownerId,
+			successorIds: tempVoice.successorIds,
+		});
+		client.logger.debug(
+			`Removed user ${oldState.member.id} from the successor list of channel ${oldState.channelId} in guild ${oldState.guild.id}`,
+		);
 	}
 }
 
 /**
  * Creates a new temporary voice channel for the joining member, applying their saved settings and ACL. Sends the channel control message and sets up the message deletion and control collectors.
  * @param client - The bot client instance.
- * @param t - Translation function for the guild's locale.
  * @param newState - The member's new voice state, used to get the guild and member.
+ * @param guildLocale - The server's fallback locale.
  * @returns The ID of the newly created voice channel.
  */
-async function createTempChannel(client: ShiveronClient, t: Translator, newState: VoiceState): Promise<string> {
-	const member = newState.member!;
+async function createTempChannel(client: ShiveronClient, newState: VoiceState, guildLocale: string): Promise<string> {
+	const { member, channel } = newState;
+	if (!member || !channel) {
+		throw new Error('Temporary voice channel creation requires a member in a voice channel.');
+	}
+	const t = await client.getUserTranslator(member.id, guildLocale);
 	const { tempVoice, voiceACL, created } = await client.voiceService.createOrGetTempVoice(newState.guild.id, member);
 
 	const newChannel = await newState.guild.channels.create({
 		name: tempVoice.channelName,
-		parent: newState.channel!.parentId,
+		parent: channel.parentId,
 		type: ChannelType.GuildVoice,
 		permissionOverwrites: buildUserVoicePermissions(
 			member.id,
@@ -209,8 +214,8 @@ async function deleteTempChannel(
 /**
  * Transfers ownership of a temp channel to the next person in the successor list (or the first member in the channel). Applies the new owner's saved settings, updates the control message, and sets up fresh collectors.
  * @param client - The bot client instance.
- * @param t - Translation function for the guild's locale.
  * @param guild - The guild the channel belongs to.
+ * @param guildLocale - The server's fallback locale.
  * @param oldOwnerId - The Discord user ID of the departing owner.
  * @param successorIds - The ordered list of successor user IDs; first entry becomes the new owner.
  * @param triggerChannelId - The ID of the trigger channel, used to update the new owner's Connect override.
@@ -220,26 +225,23 @@ async function deleteTempChannel(
  */
 async function changeTempChannelOwner(
 	client: ShiveronClient,
-	t: Translator,
 	guild: Guild,
+	guildLocale: string,
 	oldOwnerId: string,
 	successorIds: string[],
 	triggerChannelId: string,
 	channel: VoiceChannel,
 	channelControlMessageId: string,
 ): Promise<string> {
-	let newOwnerId = successorIds[0];
-
+	const successorId = successorIds[0];
+	const newOwner = successorId ? await guild.members.fetch(successorId) : channel.members.first();
+	if (!newOwner) {
+		throw new Error('Temporary voice channel ownership transfer requires a successor.');
+	}
+	const newOwnerId = newOwner.id;
 	await cleanupTempChannel(client, guild.id, oldOwnerId, guild.channels, triggerChannelId);
 
-	let newOwner: GuildMember;
-	if (newOwnerId != undefined) {
-		newOwner = await guild.members.fetch(newOwnerId);
-	} else {
-		newOwner = channel.members.first()!;
-		newOwnerId = newOwner.id;
-	}
-
+	const t = await client.getUserTranslator(newOwnerId, guildLocale);
 	const { tempVoice, voiceACL, created } = await client.voiceService.createOrGetTempVoice(guild.id, newOwner);
 
 	channel.setName(tempVoice.channelName).catch(() => {

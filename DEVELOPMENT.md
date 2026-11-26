@@ -51,7 +51,7 @@ Create a TypeScript file in the matching subfolder of `src/commands/`, exporting
 A command supplies two things:
 
 - `data`: a `SlashCommandBuilder` describing the command as Discord sees it.
-- `execute(client, interaction, t)`: the handler. `t` is the translation function, already bound to the guild's configured locale.
+- `execute(client, interaction, t)`: the handler. `t` is the translation function, bound to the invoker's preferred locale with server and English fallback.
 
 Implement the optional `autocomplete(client, interaction)` method only if the command declares autocomplete options.
 
@@ -71,7 +71,7 @@ If a new event requires a gateway intent that is not already requested, add it t
 
 Every user-visible string goes through the i18n layer. There are no exceptions, including error messages and ephemeral replies.
 
-- Add the key to `src/locales/en.json` **and to every other locale file**. English is the fallback, so a key missing elsewhere degrades to English, but a key missing from `en.json` degrades to the raw key path being shown to the user.
+- Add the key to `src/locales/en.json` **and to every other locale file**. Missing keys fall back to the server locale for personal replies and then to English, so a key missing elsewhere degrades to English, but a key missing from `en.json` degrades to the raw key path being shown to the user.
 - Keys are dot-separated paths into the nested JSON (`command.ban.success_temporary`), resolved by `I18N.translate`.
 - Interpolation uses `${name}` placeholders, filled from the `vars` object.
 - Keep the key hierarchy mirroring the code structure (`command.<name>.<case>`), so an unused key is easy to spot when a command is deleted.
@@ -108,7 +108,7 @@ The bot uses node-postgres. Startup retries the database connection every five s
 - The project is **ESM**. Relative imports must carry the `.js` extension, even in `.ts` source, because that is what the emitted output resolves.
 - Prefer `import type` for type-only imports; `verbatimModuleSyntax` is on.
 - Avoid `any`. It appears in the existing i18n and event-loading code where genuinely unavoidable; it is not a precedent to extend.
-- Avoid non-null assertions (`!`). Where the existing code uses them around config lookups, narrow the value instead when you touch that code.
+- Narrow nullable values with an explicit check. For guild-only commands, use `inCachedGuild()` before accessing the guild or its members. `getConfig()` already returns a string and uses an empty string for an unset value.
 - Magic numbers belong in `src/utils/constants.ts`, named and grouped, not inlined into a handler.
 
 ## Documentation style

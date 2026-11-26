@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ChannelType } from 'discord.js';
 import { beforeEach, test } from 'node:test';
 import type { ShiveronClient } from '../../src/core/ShiveronClient.js';
 import MessageCreateEvent from '../../src/events/MessageCreateEvent.js';
@@ -17,6 +18,9 @@ interface Settings {
 let settings: Settings;
 let translateCalls: unknown[][];
 let replies: unknown[];
+let channelOwner: string | null;
+let ownerLocale: string | null;
+let unsupportedLocale: string | null;
 
 beforeEach(() => {
 	settings = {
@@ -28,13 +32,22 @@ beforeEach(() => {
 	};
 	translateCalls = [];
 	replies = [];
+	channelOwner = null;
+	ownerLocale = null;
+	unsupportedLocale = null;
 });
 
 const client = {
 	logger: silentLogger,
 	i18n: { getTranslator: () => echoTranslator },
+	voiceService: { findTempVoiceInGuild: async () => (channelOwner ? { ownerId: channelOwner } : null) },
+	getPreferredLocale: async (userId: string) => {
+		assert.equal(userId, channelOwner);
+		return ownerLocale;
+	},
 	guildSettingsService: { createOrGetGuildSettings: async () => settings },
 	libreTranslate: {
+		resolveLanguage: async (locale: string) => (locale === unsupportedLocale ? null : locale),
 		detectForeignLanguage: () => ({ language: 'fr', reliable: true, scores: {} }),
 		translate: async (...args: unknown[]) => {
 			translateCalls.push(args);
@@ -50,6 +63,7 @@ function message(overrides: Record<string, unknown> = {}, roleIds: string[] = []
 		content: CONTENT,
 		guildId: 'g1',
 		channelId: 'c1',
+		channel: { type: ChannelType.GuildText },
 		webhookId: null,
 		author: { id: 'u1', bot: false },
 		member: { roles: { cache: { hasAny: (...ids: string[]) => ids.some((id) => roleIds.includes(id)) } } },
@@ -129,4 +143,33 @@ test('a failure is logged and does not escape the handler', async () => {
 	await run(message({ reply: async () => Promise.reject(new Error('missing permissions')) }));
 
 	assert.equal(replies.length, 0);
+});
+
+test('temporary voice chat uses the current owner preference for the translation target', async () => {
+	channelOwner = 'owner';
+	ownerLocale = 'de';
+	await run(message({ channel: { type: ChannelType.GuildVoice } }));
+	assert.deepEqual(translateCalls, [[CONTENT, 'de', 'fr']]);
+});
+
+test('voice chat falls back to the server language without a supported owner preference', async () => {
+	const voiceMessage = message({ channel: { type: ChannelType.GuildVoice } });
+	await run(voiceMessage);
+	channelOwner = 'owner';
+	await run(voiceMessage);
+	ownerLocale = 'de';
+	unsupportedLocale = 'de';
+	await run(voiceMessage);
+	assert.deepEqual(
+		translateCalls,
+		Array.from({ length: 3 }, () => [CONTENT, 'en', 'fr']),
+	);
+});
+
+test('temporary voice chat still respects the automatic-translation exclusions', async () => {
+	channelOwner = 'owner';
+	ownerLocale = 'de';
+	settings.autoTranslateBlacklist = ['c1'];
+	await run(message({ channel: { type: ChannelType.GuildVoice } }));
+	assert.equal(translateCalls.length, 0);
 });
