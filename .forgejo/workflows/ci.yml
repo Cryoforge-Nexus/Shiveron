@@ -6,9 +6,7 @@ on:
     pull_request:
         branches: ['dev', 'main']
 
-# Every job here only reads the checked-out tree. Declaring the token scope explicitly keeps a compromised action or dependency from writing to the repository, and stops the default token from widening as new jobs are added.
-permissions:
-    contents: read
+# Forgejo grants read access on pull_request and repository write access on trusted pushes. These jobs only need checkout access.
 
 # One runner serves the whole instance, so a superseded pull request run is not merely wasted, it holds the queue against the run that replaced it. Pushes to `dev` are exempt so every merge gets its own complete run.
 concurrency:
@@ -24,6 +22,7 @@ jobs:
               run: apt-get update && apt-get install -y git-lfs
             - uses: https://github.com/actions/checkout@v4
               with:
+                  persist-credentials: false
                   lfs: true
 
             - uses: https://github.com/actions/setup-node@v4
@@ -48,6 +47,7 @@ jobs:
               run: apt-get update && apt-get install -y git-lfs
             - uses: https://github.com/actions/checkout@v4
               with:
+                  persist-credentials: false
                   lfs: true
 
             - uses: https://github.com/actions/setup-node@v4
@@ -75,6 +75,7 @@ jobs:
               run: apt-get update && apt-get install -y git-lfs
             - uses: https://github.com/actions/checkout@v4
               with:
+                  persist-credentials: false
                   lfs: true
 
             - uses: https://github.com/actions/setup-node@v4
@@ -102,6 +103,7 @@ jobs:
               run: apt-get update && apt-get install -y git-lfs docker.io
             - uses: https://github.com/actions/checkout@v4
               with:
+                  persist-credentials: false
                   lfs: true
 
             # Fails early with a readable message when the runner has not exposed a daemon socket to the job, which is otherwise reported as an opaque build error.
@@ -120,6 +122,7 @@ jobs:
         steps:
             - uses: https://github.com/actions/checkout@v4
               with:
+                  persist-credentials: false
                   # The full history back to the PR's merge base is needed to walk the commit range; a shallow checkout would only see the tip.
                   fetch-depth: 0
 
@@ -138,6 +141,7 @@ jobs:
               run: apt-get update && apt-get install -y git-lfs
             - uses: https://github.com/actions/checkout@v4
               with:
+                  persist-credentials: false
                   lfs: false
 
             - name: Verify LFS-tracked files are stored as pointers
