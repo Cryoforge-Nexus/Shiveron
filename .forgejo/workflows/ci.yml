@@ -23,10 +23,43 @@ jobs:
         steps:
             - name: Install Git and Git LFS
               run: apk add --no-cache git git-lfs
-            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  lfs: true
+            - name: Check out the triggering commit
+              env:
+                  CHECKOUT_TOKEN: ${{ forgejo.token }}
+                  CHECKOUT_SHA: ${{ github.sha }}
+                  CHECKOUT_LFS: 'true'
+              run: &checkout |
+                  set -eu
+                  GIT_LFS_SKIP_SMUDGE=1
+                  GIT_TERMINAL_PROMPT=0
+                  export GIT_LFS_SKIP_SMUDGE GIT_TERMINAL_PROMPT
+
+                  git init --quiet
+                  remote="${GITHUB_SERVER_URL%/}/${GITHUB_REPOSITORY}.git"
+                  git remote add origin "$remote"
+
+                  # Scope credentials to Forgejo and to this step. The worktree and Git config retain no token.
+                  if [ -n "${CHECKOUT_TOKEN:-}" ]; then
+                      authorization="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 | tr -d '\n')"
+                      export GIT_CONFIG_COUNT=2
+                      export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL%/}/.extraHeader"
+                      export GIT_CONFIG_VALUE_0="Authorization: Basic $authorization"
+                      export GIT_CONFIG_KEY_1=http.followRedirects
+                      export GIT_CONFIG_VALUE_1=false
+                      unset authorization CHECKOUT_TOKEN
+                  fi
+
+                  if [ "${CHECKOUT_HISTORY:-false}" = true ]; then
+                      # The commit lint job needs the exact PR head and base and the history of both.
+                      git fetch --no-tags origin "$CHECKOUT_SHA" "$BASE_SHA" "$HEAD_SHA"
+                  else
+                      git fetch --no-tags --depth=1 origin "$CHECKOUT_SHA"
+                  fi
+                  git checkout --quiet --detach "$CHECKOUT_SHA"
+
+                  if [ "${CHECKOUT_LFS:-false}" = true ]; then
+                      git lfs pull origin
+                  fi
 
             - name: Install dependencies
               run: npm ci
@@ -46,10 +79,12 @@ jobs:
         steps:
             - name: Install Git and Git LFS
               run: apk add --no-cache git git-lfs
-            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  lfs: true
+            - name: Check out the triggering commit
+              env:
+                  CHECKOUT_TOKEN: ${{ forgejo.token }}
+                  CHECKOUT_SHA: ${{ github.sha }}
+                  CHECKOUT_LFS: 'true'
+              run: *checkout
 
             - name: Install dependencies
               run: npm ci
@@ -72,10 +107,12 @@ jobs:
         steps:
             - name: Install Git and Git LFS
               run: apk add --no-cache git git-lfs
-            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  lfs: true
+            - name: Check out the triggering commit
+              env:
+                  CHECKOUT_TOKEN: ${{ forgejo.token }}
+                  CHECKOUT_SHA: ${{ github.sha }}
+                  CHECKOUT_LFS: 'true'
+              run: *checkout
 
             - name: Install dependencies
               run: npm ci
@@ -97,10 +134,12 @@ jobs:
         steps:
             - name: Install Git, Git LFS and Docker CLI
               run: apk add --no-cache git git-lfs docker-cli docker-cli-buildx
-            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  lfs: true
+            - name: Check out the triggering commit
+              env:
+                  CHECKOUT_TOKEN: ${{ forgejo.token }}
+                  CHECKOUT_SHA: ${{ github.sha }}
+                  CHECKOUT_LFS: 'true'
+              run: *checkout
 
             # Fails early with a readable message when the runner has not exposed a daemon socket to the job, which is otherwise reported as an opaque build error.
             - name: Verify the Docker daemon is reachable
@@ -125,11 +164,14 @@ jobs:
             - name: Install Git and Bash
               run: apk add --no-cache git bash
 
-            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  # The full history back to the PR's merge base is needed to walk the commit range; a shallow checkout would only see the tip.
-                  fetch-depth: 0
+            - name: Check out the triggering commit
+              env:
+                  CHECKOUT_TOKEN: ${{ forgejo.token }}
+                  CHECKOUT_SHA: ${{ github.sha }}
+                  CHECKOUT_HISTORY: 'true'
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+              run: *checkout
 
             - name: Check commit messages
               env:
@@ -147,10 +189,11 @@ jobs:
             # Checkout without smudging LFS content so the committed git objects can be inspected directly; a raw-committed binary is only distinguishable from a proper pointer at the object level, not in a smudged working tree.
             - name: Install Git, Git LFS and Bash
               run: apk add --no-cache git git-lfs bash
-            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  lfs: false
+            - name: Check out the triggering commit
+              env:
+                  CHECKOUT_TOKEN: ${{ forgejo.token }}
+                  CHECKOUT_SHA: ${{ github.sha }}
+              run: *checkout
 
             - name: Verify LFS-tracked files are stored as pointers
               run: ./.forgejo/scripts/check-lfs-pointers.sh

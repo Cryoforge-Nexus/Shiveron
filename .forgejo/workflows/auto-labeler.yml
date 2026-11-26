@@ -19,10 +19,33 @@ jobs:
               run: apk add --no-cache git
 
             # Check out the base commit so a pull request cannot replace the labeler.
-            - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  ref: ${{ github.event.pull_request.base.sha || github.sha }}
-                  persist-credentials: false
+            - name: Check out the trusted commit
+              env:
+                  CHECKOUT_TOKEN: ${{ forgejo.token }}
+                  CHECKOUT_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+              run: |
+                  set -eu
+                  GIT_LFS_SKIP_SMUDGE=1
+                  GIT_TERMINAL_PROMPT=0
+                  export GIT_LFS_SKIP_SMUDGE GIT_TERMINAL_PROMPT
+
+                  git init --quiet
+                  remote="${GITHUB_SERVER_URL%/}/${GITHUB_REPOSITORY}.git"
+                  git remote add origin "$remote"
+
+                  # Scope credentials to Forgejo and to this step. The worktree and Git config retain no token.
+                  if [ -n "${CHECKOUT_TOKEN:-}" ]; then
+                      authorization="$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 | tr -d '\n')"
+                      export GIT_CONFIG_COUNT=2
+                      export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL%/}/.extraHeader"
+                      export GIT_CONFIG_VALUE_0="Authorization: Basic $authorization"
+                      export GIT_CONFIG_KEY_1=http.followRedirects
+                      export GIT_CONFIG_VALUE_1=false
+                      unset authorization CHECKOUT_TOKEN
+                  fi
+
+                  git fetch --no-tags --depth=1 origin "$CHECKOUT_SHA"
+                  git checkout --quiet --detach "$CHECKOUT_SHA"
 
             - name: Apply scope labels
               run: node .forgejo/scripts/auto-labeler.cjs

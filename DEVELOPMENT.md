@@ -145,7 +145,7 @@ The tracked extensions are declared in [`.gitattributes`](.gitattributes) and co
 
 The TypeScript compiler stays on 6.x while the ESLint parser peer range excludes TypeScript 7.
 
-Forgejo runs its jobs in Node 26 containers and applies scope labels through its own REST API. The [pinned checkout action](https://github.com/actions/checkout/releases/tag/v7.0.1) is the latest release. Its upstream lockfile still reports a high-severity Undici advisory. Checkout leaves Git credentials out of the repository configuration.
+Forgejo runs its jobs in Node 26 containers. Checkout uses Git and the repository token for the fetch step, discards the credentials afterwards, and checks out the commit from the event. The labeler selects the pull request base commit. Commit lint fetches both sides with full history. Jobs that need LFS content pull it explicitly.
 
 The database image stays on PostgreSQL 16. Its build updates libxml2 and uses Alpine su-exec to drop privileges. A PostgreSQL major upgrade requires migrating or restoring the existing database volume.
 
