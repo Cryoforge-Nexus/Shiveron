@@ -7,11 +7,12 @@
 services:
     shiveron_libretranslate:
         build:
+            target: cuda
             args:
-                BASE_IMAGE: libretranslate/libretranslate:v1.10.0-cuda
-                RUNTIME_USER: root
+                BASE_IMAGE: nvidia/cuda:12.9.1-cudnn-runtime-ubuntu24.04
+                ONNX_GPU: 'true'
         environment:
-            # Argos reads this to select the inference device. The CUDA image sets it already; naming it here keeps the override self-describing and guards against a base-image change.
+            # Argos reads this to select the inference device.
             ARGOS_DEVICE_TYPE: cuda
         deploy:
             resources:

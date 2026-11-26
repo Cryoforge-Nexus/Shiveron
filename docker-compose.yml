@@ -61,7 +61,7 @@ services:
             test:
                 [
                     'CMD',
-                    'python',
+                    '/app/venv/bin/python',
                     '-c',
                     'import urllib.request; urllib.request.urlopen("http://localhost:5000/languages")',
                 ]

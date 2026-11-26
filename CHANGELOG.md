@@ -16,7 +16,7 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 
 ### Changed
 - Replaced Sequelize with node-postgres and versioned migrations that preserve existing settings, moderation records, and temporary voice data
-- Rebuilt PostgreSQL 16 and the LibreTranslate 1.10.0 CPU and CUDA images with available security updates, including Waitress 3.0.2
+- Patched the PostgreSQL 16 image and rebuilt LibreTranslate 1.10.0 on Ubuntu 24.04 and NVIDIA CUDA 12.9 bases with updated web dependencies
 - Updated Node.js to 26 LTS, refreshed the npm dependency tree, and removed the npm CLI from the bot runtime image
 - Forgejo runs its jobs in Node containers, checks out code with Git, and applies scope labels through its REST API
 - Guild settings are cached in memory after the first read, removing a database round trip from every message and voice state change

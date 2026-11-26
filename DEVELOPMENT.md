@@ -149,7 +149,7 @@ Forgejo runs its jobs in Node 26 containers. Checkout uses Git and the repositor
 
 The database image stays on PostgreSQL 16. Its build updates libxml2 and uses Alpine su-exec to drop privileges. A PostgreSQL major upgrade requires migrating or restoring the existing database volume.
 
-The LibreTranslate builds apply distribution security updates on top of the [upstream 1.10.0 CPU and CUDA images](https://github.com/LibreTranslate/LibreTranslate/releases/tag/v1.10.0) and replace Waitress 2.1.2 with the patched 3.0.2 release. The images still have upstream OS and Python advisories, including the Werkzeug pin. Compose limits access to the application network and disables the web UI. Refresh the distribution packages with `docker compose build --pull --no-cache shiveron_db shiveron_libretranslate`. Include the CUDA Compose override when refreshing the GPU image.
+LibreTranslate 1.10.0 builds from checksum-verified source on Ubuntu 24.04 for CPU and NVIDIA CUDA 12.9 with Ubuntu 24.04 for GPU. The build updates Flask, Werkzeug, Waitress and related packages. The CUDA build uses ONNX Runtime 1.26, the last PyPI minor that targets CUDA 12 by default, and builds MiniSBD against the GPU wheel. It keeps PyMuPDF on 1.27.2.3 because PyMuPDF 2 also installs the CPU ONNX package, which provides the same Python module. Both variants use the same unprivileged account and model volume. Compose limits access to the application network and disables the web UI. Refresh distribution packages with `docker compose build --pull --no-cache shiveron_db shiveron_libretranslate`. Include the CUDA Compose override when refreshing the GPU image.
 
 ### Building
 
@@ -185,7 +185,7 @@ Translation is the slowest operation the bot performs, and it is CPU-bound by de
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
-It requires the NVIDIA Container Toolkit on the host; without it the container fails to start rather than falling back to CPU. The language model volume is shared with the CPU stack, so switching between the two does not re-download anything.
+It requires the NVIDIA Container Toolkit and a driver compatible with CUDA 12.9 on the host. Without the Toolkit, the container fails to start rather than falling back to CPU. The language model volume is shared with the CPU stack, so switching between the two does not re-download anything.
 
 `LT_THREADS` is easy to misread. It sets the WSGI server's thread count, so it governs how many requests are served at once and has no effect on how fast any one translation runs. Inference threading is Argos's own concern and is left at its defaults.
 

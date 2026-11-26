@@ -82,7 +82,7 @@ Translation is the heaviest thing Shiveron does, and by default it runs on the C
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
-This needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed on the host first. Without it the translation container fails to start rather than quietly falling back to the CPU. The downloaded language models are shared between the two setups, so switching does not download them again.
+This needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) installed on the host and an NVIDIA driver compatible with CUDA 12.9. Without it the translation container fails to start rather than quietly falling back to the CPU. The downloaded language models are shared between the two setups, so switching does not download them again.
 
 ## Contributing
 
