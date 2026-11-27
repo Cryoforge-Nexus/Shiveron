@@ -14,6 +14,13 @@ export default class GuildMemberAddEvent extends BaseEvent<'guildMemberAdd'> {
 	 * @param member - The GuildMember who just joined.
 	 */
 	public async execute(client: ShiveronClient, member: GuildMember): Promise<void> {
+		void client.activityLogService.publish(
+			member.guild,
+			'members',
+			'member_join',
+			(t) => t('activity_log.detail.user', { user: member.id }),
+			{ author: member },
+		);
 		try {
 			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(member.guild.id);
 

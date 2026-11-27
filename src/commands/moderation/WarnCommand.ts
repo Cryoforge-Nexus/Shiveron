@@ -10,6 +10,8 @@ import { ShiveronClient } from '../../core/ShiveronClient.js';
 import { ModerationAction, validateAuthor } from '../../utils/discord/moderation.js';
 
 export default class WarnCommand extends BaseCommand {
+	public override readonly logModerationUsage = true;
+
 	public data = new SlashCommandBuilder()
 		.setName('warn')
 		.setDescription('Warn a member')
@@ -78,11 +80,14 @@ export default class WarnCommand extends BaseCommand {
 				reason: reason,
 			});
 
+			void client.activityLogService.moderation(interaction.guild, 'warn', author, target.id, reason);
+
 			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
 
 			if (currentGuild.maxWarnings === warnCount) {
 				const banReason = t('command.warn.ban_reason');
 				await target.ban({ reason: banReason });
+				void client.activityLogService.moderation(interaction.guild, 'auto_ban', author, target.id, banReason);
 				await client.infractionService.createInfraction({
 					userId: target.id,
 					guildId: interaction.guildId,

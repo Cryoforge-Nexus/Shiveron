@@ -6,6 +6,8 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 
 ### Added
 
+- Activity logs now cover thread creation, updates and deletion, invite changes, moderation command use, external kicks, timeout changes, and self and server mute and deafen changes.
+- Administrators can see activity log destinations in `/setup` and assign one channel to multiple categories at once. Categories cover message edits and deletions, voice activity, member changes, role changes, moderation, and server or channel changes.
 - Server staff can exclude members and roles from automatic translation alongside channels.
 - Members can use `/language` to choose their language for bot commands and their temporary voice controls. Automatic translations in temporary voice chat also use the owner's language when supported. Shiveron privately prompts new members who have no preference.
 - Automated tests (`npm test`) for the text utilities, locale parity, `I18N`, `LibreTranslateService` and the message and reaction handlers, run by CI on every pull request and push to `dev`
@@ -18,6 +20,7 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 - Release workflow: pushing a `v*` tag publishes a Forgejo release whose notes are the matching CHANGELOG section, so the published notes are the ones written by hand
 
 ### Changed
+- Activity log embeds show available member names and avatars, action emojis, severity colors, and the server name next to the timestamp. User-written text appears in code blocks.
 - Replaced Sequelize with node-postgres and versioned migrations that preserve existing settings, moderation records, and temporary voice data
 - Patched the PostgreSQL 16 image and rebuilt LibreTranslate 1.10.0 on Ubuntu 24.04 and NVIDIA CUDA 12.9 bases with updated web dependencies
 - Updated Node.js to 26 LTS, refreshed the npm dependency tree, and removed the npm CLI from the bot runtime image

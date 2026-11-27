@@ -10,6 +10,8 @@ import { ShiveronClient } from '../../core/ShiveronClient.js';
 import { ModerationAction, validateAuthor } from '../../utils/discord/moderation.js';
 
 export default class KickCommand extends BaseCommand {
+	public override readonly logModerationUsage = true;
+
 	public data = new SlashCommandBuilder()
 		.setName('kick')
 		.setDescription('Kicks a member from the server')
@@ -64,6 +66,7 @@ export default class KickCommand extends BaseCommand {
 
 		try {
 			await target.kick(reason ?? undefined);
+			void client.activityLogService.moderation(interaction.guild, 'kick', author, target.id, reason);
 			await client.infractionService.createInfraction({
 				userId: target.id,
 				guildId: interaction.guildId,

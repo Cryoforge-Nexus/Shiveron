@@ -14,13 +14,22 @@ export default class GuildMemberRemoveEvent extends BaseEvent<'guildMemberRemove
 	 * @param member - The GuildMember (or PartialGuildMember) who left the server.
 	 */
 	public async execute(client: ShiveronClient, member: GuildMember | PartialGuildMember): Promise<void> {
+		void client.activityLogService.publish(
+			member.guild,
+			'members',
+			'member_leave',
+			(t) => t('activity_log.detail.user', { user: member.id }),
+			{ author: member },
+		);
 		try {
-			// Resolved against the API rather than the ban cache. The client does not subscribe to GuildModeration, so no GuildBanRemove event ever evicts a cached entry, and a member who was banned and later unbanned stays cached as banned for the lifetime of the process. A cached read then reports a kicked or departing member as banned and posts the ban message in place of the leave message.
+			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(member.guild.id);
+			if (!currentGuild.banChannelId && !currentGuild.leaveChannelId) {
+				return;
+			}
 			const isBanned = await member.guild.bans
 				.fetch({ user: member.id, force: true })
 				.then(() => true)
 				.catch(() => false);
-			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(member.guild.id);
 
 			const channelId = isBanned ? currentGuild.banChannelId : currentGuild.leaveChannelId;
 			const message = isBanned ? currentGuild.banMessage : currentGuild.leaveMessage;

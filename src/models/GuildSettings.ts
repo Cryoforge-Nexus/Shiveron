@@ -6,6 +6,12 @@ export interface GuildSettings {
 	leaveChannelId: string | null;
 	leaveMessage: string | null;
 	logsChannelId: string | null;
+	messageLogChannelId: string | null;
+	voiceLogChannelId: string | null;
+	memberLogChannelId: string | null;
+	roleLogChannelId: string | null;
+	moderationLogChannelId: string | null;
+	serverLogChannelId: string | null;
 	tempChannelId: string | null;
 	maxWarnings: number | null;
 	lang: string;

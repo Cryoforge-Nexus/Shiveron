@@ -101,6 +101,16 @@ The bot uses node-postgres. Startup retries the database connection every five s
 - Catch at the boundary where you can still do something useful. A command that fails should reply to the user *and* log; swallowing the error leaves the interaction hanging until Discord times it out.
 - Never log a token, a password, or a raw secret value. Container logs are user data and are treated as such in [SECURITY.md](SECURITY.md).
 
+`/setup` shows the current destination for each activity log category. The **Activity Logs** menu can assign a shared destination or disable several categories in a single settings update. Every route starts disabled. `ActivityLogService` reads the current route from `GuildSettingsService`, uses the guild locale, and rechecks channel permissions before sending. The bot needs View Channel, Send Messages and Embed Links. Message routes also require a destination hidden from `@everyone`. Administrators control any role or member overrides on that channel.
+
+Message logs use the snapshots Discord provides. Uncached deletions can include an ID without text or an author, and bulk deletions are summarized in one entry. Shiveron's own messages and messages in configured log channels are excluded. Activity embeds are sent to Discord and message excerpts are kept out of PostgreSQL and container logs. Gateway events describe observed changes. Shiveron's moderation action entries identify the moderator who requested the action.
+
+Activity embed titles and severity colors are assigned per event. The embed author uses the available member's display name and avatar. The footer uses the server name and Discord's timestamp display. Fence user-written excerpts with `activityLogCodeBlock` so Markdown and pasted code fences stay inside the quoted text.
+
+The **Moderation** route includes slash-command invocations and confirmed actions. Discord's audit events provide external kicks and the actor for timeout changes. Member role grants and removals are logged under **Members**. Timeout and role changes fall back to member snapshots when the bot lacks View Audit Log. Discord reports the timeout deadline, and clearing it explicitly produces a removal record. The **Voice** route includes channel transitions, self and server mute and deafen changes, audited moderator moves, and the temporary channel lifecycle.
+
+The **Server and channels** route includes threads and invitations. Invite create and delete events require Manage Channels in the corresponding channel. Invite updates use audit events and require View Audit Log. Invite logs show a stable reference derived from the code to avoid exposing the link. Thread events are limited to threads Discord makes visible to the bot.
+
 ## TypeScript conventions
 
 `tsconfig.json` runs in strict mode with the additional checks turned on, including `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitReturns`, `noUnusedLocals`, and `noPropertyAccessFromIndexSignature`. These are deliberate. Do not relax them to make a specific change compile.

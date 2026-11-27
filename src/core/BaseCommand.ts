@@ -10,6 +10,8 @@ import { ShiveronClient } from './ShiveronClient.js';
 /** Base class for all slash commands. Each command must extend this and implement its data and execute method. */
 export abstract class BaseCommand {
 	public abstract data: SlashCommandBuilder | SlashCommandOptionsOnlyBuilder | SlashCommandSubcommandsOnlyBuilder;
+	/** Records guild invocations of a moderation command in the activity log. */
+	public readonly logModerationUsage?: boolean;
 
 	/**
 	 * Executes the command logic.

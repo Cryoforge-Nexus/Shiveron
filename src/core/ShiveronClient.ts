@@ -15,6 +15,7 @@ import { CollectorManager } from '../events/voice/CollectorManager.js';
 import { I18N, type Translator } from './I18N.js';
 import { UserLanguageService } from '../services/UserLanguageService.js';
 import { LibreTranslateService } from '../services/LibreTranslateService.js';
+import { ActivityLogService } from '../services/ActivityLogService.js';
 
 /** The main Discord bot client. Extends discord.js Client with command/event loading, service access, and i18n support. */
 export class ShiveronClient extends Client {
@@ -29,6 +30,7 @@ export class ShiveronClient extends Client {
 	public voiceService: VoiceService;
 	public i18n: I18N;
 	public libreTranslate: LibreTranslateService;
+	public readonly activityLogService: ActivityLogService;
 
 	/** Initializes the Discord client with required gateway intents and sets up all services and managers. */
 	public constructor() {
@@ -37,6 +39,8 @@ export class ShiveronClient extends Client {
 				GatewayIntentBits.Guilds,
 				GatewayIntentBits.GuildVoiceStates,
 				GatewayIntentBits.GuildMembers,
+				GatewayIntentBits.GuildModeration,
+				GatewayIntentBits.GuildInvites,
 				GatewayIntentBits.GuildMessages,
 				GatewayIntentBits.MessageContent,
 				GatewayIntentBits.GuildMessageReactions,
@@ -54,6 +58,7 @@ export class ShiveronClient extends Client {
 		this.infractionService = new InfractionService(this.db.pool, this.logger);
 		this.voiceService = new VoiceService(this.db.pool, this.logger);
 		this.i18n = new I18N();
+		this.activityLogService = new ActivityLogService(this.guildSettingsService, this.i18n, this.logger);
 		this.libreTranslate = new LibreTranslateService(this.logger);
 	}
 

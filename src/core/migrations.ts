@@ -90,4 +90,13 @@ export const migrations = [
 		locale varchar(255) NOT NULL
 	);
 	`,
+	`
+	ALTER TABLE "guildSettings"
+		ADD COLUMN "messageLogChannelId" varchar(255),
+		ADD COLUMN "voiceLogChannelId" varchar(255),
+		ADD COLUMN "memberLogChannelId" varchar(255),
+		ADD COLUMN "roleLogChannelId" varchar(255),
+		ADD COLUMN "moderationLogChannelId" varchar(255),
+		ADD COLUMN "serverLogChannelId" varchar(255);
+	`,
 ] as const;

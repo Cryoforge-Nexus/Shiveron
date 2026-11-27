@@ -25,10 +25,17 @@ import {
 	type Interaction,
 } from 'discord.js';
 import { BaseCommand } from '../../core/BaseCommand.js';
+import type { Translator } from '../../core/I18N.js';
 import { ShiveronClient } from '../../core/ShiveronClient.js';
 import type { GuildSettings } from '../../models/GuildSettings.js';
 import { awaitAuthorizedComponentInteraction, awaitAuthorizedMessage } from '../../utils/discord/interactions.js';
-import { INTERACTION_TIMEOUT_MS } from '../../utils/constants.js';
+import {
+	ACTIVITY_LOG_CHANNEL_SETTINGS,
+	INTERACTION_TIMEOUT_MS,
+	type ActivityLogCategory,
+} from '../../utils/constants.js';
+
+const activityLogCategories = Object.keys(ACTIVITY_LOG_CHANNEL_SETTINGS) as ActivityLogCategory[];
 
 export default class SetupCommand extends BaseCommand {
 	public data = new SlashCommandBuilder()
@@ -167,7 +174,10 @@ export default class SetupCommand extends BaseCommand {
 			currentConfigText.value += t('command.setup.embed.fields.current_config.disabled');
 		}
 
-		setupEmbed.addFields(currentConfigText);
+		setupEmbed.addFields(currentConfigText, {
+			name: t('activity_log.setup.title'),
+			value: this.formatActivityLogRoutes(guildSettings, t),
+		});
 
 		const setupSelect = new StringSelectMenuBuilder()
 			.setCustomId('setup')
@@ -199,6 +209,10 @@ export default class SetupCommand extends BaseCommand {
 					.setLabel(t('command.setup.select_menu.boost_message.label'))
 					.setDescription(t('command.setup.select_menu.boost_message.description'))
 					.setValue('boost_message'),
+				new StringSelectMenuOptionBuilder()
+					.setLabel(t('activity_log.setup.title'))
+					.setDescription(t('activity_log.setup.description'))
+					.setValue('activity_logs'),
 				new StringSelectMenuOptionBuilder()
 					.setLabel(t('command.setup.select_menu.exit.label'))
 					.setDescription(t('command.setup.select_menu.exit.description'))
@@ -250,7 +264,7 @@ export default class SetupCommand extends BaseCommand {
 				return;
 			}
 			setupCollector.stop('refresh');
-			await interaction.deferReply();
+			await interaction.deferReply(selected === 'activity_logs' ? { flags: MessageFlags.Ephemeral } : {});
 
 			switch (selected) {
 				case 'departure':
@@ -271,6 +285,9 @@ export default class SetupCommand extends BaseCommand {
 				case 'boost_message':
 					await this.processBoostSetup(client, interaction, t, commandCaller);
 					break;
+				case 'activity_logs':
+					await this.processActivityLogSetup(client, interaction, t);
+					break;
 			}
 
 			if (selected === 'exit') {
@@ -279,6 +296,146 @@ export default class SetupCommand extends BaseCommand {
 			}
 			await this.refreshSetup(client, interaction, commandCaller);
 		});
+	}
+
+	/**
+	 * Formats each activity log category with its current destination or disabled status.
+	 * @param settings - Current guild settings.
+	 * @param t - Translator bound to the administrator's language.
+	 * @returns One line per category for display in the setup panel.
+	 */
+	private formatActivityLogRoutes(settings: GuildSettings, t: Translator): string {
+		return activityLogCategories
+			.map((category) => {
+				const channel = settings[ACTIVITY_LOG_CHANNEL_SETTINGS[category]];
+				return t('activity_log.setup.status', {
+					category: t(`activity_log.category.${category}`),
+					destination: channel ? `<#${channel}>` : t('activity_log.setup.disabled'),
+				});
+			})
+			.join('\n');
+	}
+
+	/**
+	 * Shows current log destinations and applies one change to all selected categories.
+	 * @param client - Bot client providing settings and destination validation.
+	 * @param interaction - Administrator's selection from the main setup panel.
+	 * @param t - Translator bound to the administrator's language.
+	 */
+	private async processActivityLogSetup(
+		client: ShiveronClient,
+		interaction: StringSelectMenuInteraction<'cached'>,
+		t: Translator,
+	): Promise<void> {
+		if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+			await interaction.editReply({ content: t('error.command_failed') });
+			return;
+		}
+		try {
+			const settings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
+			const menu = new StringSelectMenuBuilder()
+				.setCustomId('activity_log_category')
+				.setPlaceholder(t('activity_log.setup.category_prompt'))
+				.setMaxValues(activityLogCategories.length)
+				.addOptions(
+					activityLogCategories.map((category) => ({
+						label: t(`activity_log.category.${category}`),
+						value: category,
+					})),
+				);
+			const panel = await interaction.editReply({
+				content: this.formatActivityLogRoutes(settings, t),
+				components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+			});
+			const selection = await panel
+				.awaitMessageComponent({
+					componentType: ComponentType.StringSelect,
+					time: INTERACTION_TIMEOUT_MS,
+					filter: (component) =>
+						component.user.id === interaction.user.id && component.customId === menu.data.custom_id,
+				})
+				.catch(() => null);
+			const categories = activityLogCategories.filter((category) => selection?.values.includes(category));
+			if (!selection || !categories.length) {
+				await interaction.editReply({ components: [] });
+				return;
+			}
+			await selection.deferUpdate();
+
+			const channelMenu = new ChannelSelectMenuBuilder()
+				.setCustomId('activity_log_destination')
+				.setPlaceholder(t('activity_log.setup.destination_prompt'))
+				.addChannelTypes(ChannelType.GuildText);
+			const disableId = 'activity_log_disable';
+			const off = new ButtonBuilder()
+				.setCustomId(disableId)
+				.setLabel(t('command.setup.button.off'))
+				.setStyle(ButtonStyle.Danger);
+			const categoryNames = categories.map((category) => t(`activity_log.category.${category}`)).join(', ');
+			const includesMessages = categories.includes('messages');
+			await interaction.editReply({
+				content: t(
+					includesMessages ? 'activity_log.setup.configure_messages' : 'activity_log.setup.configure',
+					{
+						categories: categoryNames,
+					},
+				),
+				components: [
+					new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(channelMenu),
+					new ActionRowBuilder<ButtonBuilder>().addComponents(off),
+				],
+			});
+			const destination = await panel
+				.awaitMessageComponent({
+					time: INTERACTION_TIMEOUT_MS,
+					filter: (component) =>
+						component.user.id === interaction.user.id &&
+						(component.customId === channelMenu.data.custom_id || component.customId === disableId),
+				})
+				.catch(() => null);
+			if (!destination) {
+				await interaction.editReply({ components: [] });
+				return;
+			}
+			await destination.deferUpdate();
+			if (!destination.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+				await interaction.editReply({ content: t('error.command_failed'), components: [] });
+				return;
+			}
+			const channelId = destination.isChannelSelectMenu() ? destination.values[0] : null;
+			if (destination.isChannelSelectMenu()) {
+				const channel = channelId ? interaction.guild.channels.cache.get(channelId) : undefined;
+				if (categories.some((category) => !client.activityLogService.canSendTo(channel, category))) {
+					await interaction.editReply({
+						content: t(
+							includesMessages
+								? 'activity_log.setup.invalid_message_channel'
+								: 'activity_log.setup.invalid_channel',
+						),
+						components: [],
+					});
+					return;
+				}
+			}
+			const updated = await client.guildSettingsService.updateGuildSettings({
+				guildId: interaction.guildId,
+				...Object.fromEntries(
+					categories.map((category) => [ACTIVITY_LOG_CHANNEL_SETTINGS[category], channelId ?? null]),
+				),
+			});
+			await interaction.editReply({
+				content: updated
+					? t('activity_log.setup.saved', {
+							categories: categoryNames,
+							destination: channelId ? `<#${channelId}>` : t('activity_log.setup.disabled'),
+						})
+					: t('error.command_failed'),
+				components: [],
+			});
+		} catch {
+			client.logger.warn(`Could not configure activity logging in guild ${interaction.guildId}.`);
+			await interaction.editReply({ content: t('error.command_failed'), components: [] }).catch(() => undefined);
+		}
 	}
 
 	/**

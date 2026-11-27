@@ -13,6 +13,8 @@ import { DEFAULT_TIMEOUT_MS, DISCORD_MAX_TIMEOUT_MS } from '../../utils/constant
 import { timeFromString } from '../../utils/formatters.js';
 
 export default class TimeoutCommand extends BaseCommand {
+	public override readonly logModerationUsage = true;
+
 	public data = new SlashCommandBuilder()
 		.setName('timeout')
 		.setDescription('Timeout a member from the server. Default time is 1 hour.')

@@ -2,6 +2,7 @@ import type { GuildSettings } from '../models/GuildSettings.js';
 import type { Pool } from 'pg';
 import { updateRow } from '../core/Database.js';
 import type { ShiveronLogger } from '../core/ShiveronLogger.js';
+import { ACTIVITY_LOG_CHANNEL_SETTINGS } from '../utils/constants.js';
 
 /** Guild settings fields accepted by an update. */
 export interface CreateGuildSettingsData extends Partial<Omit<GuildSettings, 'guildId' | 'createdAt' | 'updatedAt'>> {
@@ -14,6 +15,7 @@ const writableSettings = [
 	'leaveChannelId',
 	'leaveMessage',
 	'logsChannelId',
+	...Object.values(ACTIVITY_LOG_CHANNEL_SETTINGS),
 	'tempChannelId',
 	'maxWarnings',
 	'lang',

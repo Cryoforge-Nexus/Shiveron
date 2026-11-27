@@ -121,6 +121,23 @@ export class VoiceService {
 	}
 
 	/**
+	 * Atomically clears the active channel link while preserving its owner's saved preferences.
+	 * @param guildId - Guild where the voice channel was deleted.
+	 * @param channelId - ID of the deleted voice channel.
+	 * @returns The owner whose active link was cleared, or null when no link remains.
+	 */
+	public async clearDeletedTempChannel(guildId: string, channelId: string): Promise<string | null> {
+		const { rows } = await this.pool.query<Pick<TempVoice, 'ownerId'>>(
+			`UPDATE "tempVoice"
+			SET "channelId" = NULL, "channelControlMessageId" = NULL, "successorIds" = '{}', "updatedAt" = now()
+			WHERE "guildId" = $1 AND "channelId" = $2
+			RETURNING "ownerId"`,
+			[guildId, channelId],
+		);
+		return rows[0]?.ownerId ?? null;
+	}
+
+	/**
 	 * Deletes a TempVoice record and all associated VoiceACL entries for the given owner in a guild.
 	 * @param guildId - The Discord guild ID.
 	 * @param ownerId - The Discord user ID of the channel owner.

@@ -12,6 +12,72 @@ export const DISCORD_MAX_CHANNEL_NAME_LENGTH = 100;
 export const DISCORD_SELECT_MENU_MAX_VALUES = 10;
 export const DISCORD_EMBED_DESCRIPTION_MAX_LENGTH = 4096;
 
+export const ACTIVITY_LOG_MESSAGE_EXCERPT_MAX_LENGTH = 1500;
+export const ACTIVITY_LOG_INVITE_REFERENCE_LENGTH = 12;
+
+// Guild activity log categories and their settings columns.
+export const ACTIVITY_LOG_CHANNEL_SETTINGS = {
+	messages: 'messageLogChannelId',
+	voice: 'voiceLogChannelId',
+	members: 'memberLogChannelId',
+	roles: 'roleLogChannelId',
+	moderation: 'moderationLogChannelId',
+	server: 'serverLogChannelId',
+} as const;
+
+export type ActivityLogCategory = keyof typeof ACTIVITY_LOG_CHANNEL_SETTINGS;
+
+const ACTIVITY_LOG_COLORS = {
+	normal: 0x3498db,
+	caution: 0xf1c40f,
+	severe: 0xe74c3c,
+} as const;
+
+/** Title emoji and severity color for each activity event. */
+export const ACTIVITY_LOG_APPEARANCE = {
+	message_delete: ['🗑️', ACTIVITY_LOG_COLORS.caution],
+	message_delete_bulk: ['🗑️', ACTIVITY_LOG_COLORS.severe],
+	message_edit: ['✏️', ACTIVITY_LOG_COLORS.normal],
+	voice_join: ['🔊', ACTIVITY_LOG_COLORS.normal],
+	voice_leave: ['🔇', ACTIVITY_LOG_COLORS.normal],
+	voice_move: ['🔀', ACTIVITY_LOG_COLORS.normal],
+	voice_state: ['🎙️', ACTIVITY_LOG_COLORS.normal],
+	voice_moderator_move: ['🔀', ACTIVITY_LOG_COLORS.caution],
+	temp_voice_create: ['➕', ACTIVITY_LOG_COLORS.normal],
+	temp_voice_delete: ['🗑️', ACTIVITY_LOG_COLORS.normal],
+	temp_voice_transfer: ['🔑', ACTIVITY_LOG_COLORS.normal],
+	member_join: ['👋', ACTIVITY_LOG_COLORS.normal],
+	member_leave: ['🚪', ACTIVITY_LOG_COLORS.normal],
+	member_update: ['👤', ACTIVITY_LOG_COLORS.caution],
+	nickname_change: ['✏️', ACTIVITY_LOG_COLORS.normal],
+	member_roles_added: ['➕', ACTIVITY_LOG_COLORS.caution],
+	member_roles_removed: ['➖', ACTIVITY_LOG_COLORS.caution],
+	member_kick: ['🥾', ACTIVITY_LOG_COLORS.severe],
+	member_timeout: ['⏳', ACTIVITY_LOG_COLORS.caution],
+	member_timeout_removed: ['🔓', ACTIVITY_LOG_COLORS.normal],
+	moderation_command: ['🛡️', ACTIVITY_LOG_COLORS.normal],
+	role_create: ['➕', ACTIVITY_LOG_COLORS.normal],
+	role_delete: ['🗑️', ACTIVITY_LOG_COLORS.severe],
+	role_update: ['🛡️', ACTIVITY_LOG_COLORS.caution],
+	channel_create: ['➕', ACTIVITY_LOG_COLORS.normal],
+	channel_delete: ['🗑️', ACTIVITY_LOG_COLORS.severe],
+	channel_update: ['⚙️', ACTIVITY_LOG_COLORS.caution],
+	guild_update: ['⚙️', ACTIVITY_LOG_COLORS.caution],
+	thread_create: ['🧵', ACTIVITY_LOG_COLORS.normal],
+	thread_update: ['✏️', ACTIVITY_LOG_COLORS.caution],
+	thread_delete: ['🗑️', ACTIVITY_LOG_COLORS.severe],
+	invite_create: ['🔗', ACTIVITY_LOG_COLORS.normal],
+	invite_update: ['✏️', ACTIVITY_LOG_COLORS.caution],
+	invite_delete: ['🔗', ACTIVITY_LOG_COLORS.caution],
+	member_ban: ['🔨', ACTIVITY_LOG_COLORS.severe],
+	member_unban: ['🔓', ACTIVITY_LOG_COLORS.normal],
+	ban: ['🔨', ACTIVITY_LOG_COLORS.severe],
+	kick: ['🥾', ACTIVITY_LOG_COLORS.severe],
+	warn: ['⚠️', ACTIVITY_LOG_COLORS.caution],
+	auto_ban: ['🔨', ACTIVITY_LOG_COLORS.severe],
+	purge: ['🧹', ACTIVITY_LOG_COLORS.severe],
+} as const;
+
 // Interaction / collector timeouts
 export const INTERACTION_TIMEOUT_MS = MS_PER_MINUTE;
 

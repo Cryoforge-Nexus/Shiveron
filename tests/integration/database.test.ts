@@ -56,6 +56,17 @@ test(
 			null,
 		);
 		assert.equal(await settings.isAutoTranslateOn(guildId), true);
+		assert.ok(
+			settingsRows.every(
+				({ messageLogChannelId, roleLogChannelId }) =>
+					messageLogChannelId === null && roleLogChannelId === null,
+			),
+		);
+		await settings.updateGuildSettings({ guildId, messageLogChannelId: 'messages', roleLogChannelId: 'roles' });
+		await settings.updateGuildSettings({ guildId, messageLogChannelId: null });
+		const persisted = await new GuildSettingsService(second.pool, logger).getGuildSettingsById(guildId);
+		assert.equal(persisted?.messageLogChannelId, null);
+		assert.equal(persisted?.roleLogChannelId, 'roles');
 
 		const owner = { id: ownerId, displayName: 'Audit' } as GuildMember;
 		const channels = await Promise.all([
@@ -70,6 +81,12 @@ test(
 			null,
 		);
 		assert.equal((await voice.getTempVoiceByChannelId('channel'))?.ownerId, ownerId);
+		const concurrentClears = await Promise.all([
+			voice.clearDeletedTempChannel(guildId, 'channel'),
+			new VoiceService(second.pool, logger).clearDeletedTempChannel(guildId, 'channel'),
+		]);
+		assert.equal(concurrentClears.filter((cleared) => cleared === ownerId).length, 1);
+		assert.equal((await voice.getTempVoiceByPK(guildId, ownerId))?.channelId, null);
 		assert.equal((await voice.createOrUpdateVoiceACL(guildId, ownerId, memberId, true))?.hasAccess, true);
 		assert.equal((await voice.createOrUpdateVoiceACL(guildId, ownerId, memberId, false))?.hasAccess, false);
 		assert.equal(await voice.deleteTempVoice(guildId, ownerId), true);

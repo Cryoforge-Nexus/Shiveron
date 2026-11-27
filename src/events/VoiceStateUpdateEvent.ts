@@ -19,26 +19,56 @@ export default class VoiceStateUpdateEvent extends BaseEvent<'voiceStateUpdate'>
 	 * @param newState - The member's voice state after the change.
 	 */
 	public async execute(client: ShiveronClient, oldState: VoiceState, newState: VoiceState): Promise<void> {
-		const channelId = newState.channelId || oldState.channelId;
+		const from = oldState.channelId;
+		const to = newState.channelId;
+		const channelId = to ?? from;
 
-		if (!channelId || oldState.channelId === newState.channelId) {
-			return;
+		if (!channelId) return;
+
+		const stateChanges = [
+			['self_muted', 'self_unmuted', oldState.selfMute, newState.selfMute],
+			['self_deafened', 'self_undeafened', oldState.selfDeaf, newState.selfDeaf],
+			['server_muted', 'server_unmuted', oldState.serverMute, newState.serverMute],
+			['server_deafened', 'server_undeafened', oldState.serverDeaf, newState.serverDeaf],
+		] as const;
+		const changes = stateChanges
+			.filter(
+				([, , before, after]) =>
+					typeof after === 'boolean' && before !== after && (typeof before === 'boolean' || after),
+			)
+			.map(([enabled, disabled, , after]) => (after ? enabled : disabled));
+		if (to && changes.length) {
+			void client.activityLogService.publish(
+				newState.guild,
+				'voice',
+				'voice_state',
+				(t) =>
+					t('activity_log.detail.voice_state', {
+						user: newState.id,
+						channel: to,
+						changes: changes.map((change) => t(`activity_log.voice_state.${change}`)).join(', '),
+					}),
+				{ author: newState.member },
+			);
 		}
+
+		if (from === to) return;
+		const event = !from ? 'voice_join' : !to ? 'voice_leave' : 'voice_move';
+		void client.activityLogService.publish(
+			newState.guild,
+			'voice',
+			event,
+			(t) => t(`activity_log.detail.${event}`, { user: newState.id, from, to }),
+			{ author: newState.member },
+		);
+
 		await this.lock
 			.acquire(channelId, async () => {
 				try {
-					const currentGuildOld = await client.guildSettingsService.createOrGetGuildSettings(
-						oldState.guild.id,
-					);
-					const currentGuildNew = await client.guildSettingsService.createOrGetGuildSettings(
-						newState.guild.id,
-					);
-
-					if (currentGuildNew.tempChannelId) {
-						await handleVoiceChannelJoin(client, newState, currentGuildNew);
-					}
-					if (currentGuildOld.tempChannelId) {
-						await handleVoiceChannelLeave(client, oldState, currentGuildOld);
+					const settings = await client.guildSettingsService.createOrGetGuildSettings(newState.guild.id);
+					if (settings.tempChannelId) {
+						await handleVoiceChannelJoin(client, newState, settings);
+						await handleVoiceChannelLeave(client, oldState, settings);
 					}
 				} catch (error) {
 					client.logger.error(`Failed to process ${this.name} : ${error}`);
