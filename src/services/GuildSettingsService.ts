@@ -27,6 +27,10 @@ const writableSettings = [
 	'boostMessage',
 	'banChannelId',
 	'banMessage',
+	'levelingEnabled',
+	'levelUpMode',
+	'levelUpChannelId',
+	'levelRewardsStack',
 ] as const;
 
 /**

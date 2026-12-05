@@ -1,3 +1,5 @@
+import type { LevelUpAnnouncementMode } from '../utils/constants.js';
+
 /** Persisted GuildSettings row returned by PostgreSQL. */
 export interface GuildSettings {
 	guildId: string;
@@ -23,6 +25,10 @@ export interface GuildSettings {
 	boostMessage: string | null;
 	banChannelId: string | null;
 	banMessage: string | null;
+	levelingEnabled: boolean;
+	levelUpMode: LevelUpAnnouncementMode;
+	levelUpChannelId: string | null;
+	levelRewardsStack: boolean;
 	readonly createdAt: Date;
 	readonly updatedAt: Date;
 }
