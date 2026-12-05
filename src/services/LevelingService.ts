@@ -6,16 +6,26 @@ import type { ShiveronLogger } from '../core/ShiveronLogger.js';
 import type { GuildSettings } from '../models/GuildSettings.js';
 import type { LevelRewardRow } from '../models/LevelReward.js';
 import type { MemberLevel } from '../models/MemberLevel.js';
+import { assessMessage, conversationFactor, isRepeat, normalizeForRepeat } from '../utils/chatQuality.js';
 import {
 	LEVELING_CHAT_COOLDOWN_MS,
+	LEVELING_CHAT_REPEAT_HISTORY,
+	LEVELING_CHAT_REPEAT_SIMILARITY,
+	LEVELING_CHAT_REPEAT_WINDOW_MS,
+	LEVELING_CHAT_VERIFY_INTERVAL_MS,
+	LEVELING_CHAT_VERIFY_MIN_CONFIDENCE,
+	LEVELING_CHAT_VERIFY_TIMEOUT_MS,
 	LEVELING_CHAT_XP_MAX,
 	LEVELING_CHAT_XP_MIN,
+	LEVELING_CONVERSATION_MAX_ENTRIES,
+	LEVELING_CONVERSATION_WINDOW_MS,
 	LEVELING_VOICE_TICK_MS,
 	MS_PER_SECOND,
 } from '../utils/constants.js';
 import { levelFromXp, planRewardRoles, voiceXpAwards, type VoiceParticipant } from '../utils/leveling.js';
 import type { ActivityLogService } from './ActivityLogService.js';
 import type { GuildSettingsService } from './GuildSettingsService.js';
+import type { LibreTranslateService } from './LibreTranslateService.js';
 
 /** XP to add to one member in one write. */
 export interface XpGain {
@@ -49,10 +59,13 @@ const leaderboardColumns = { chat: '"chatXp"', voice: '"voiceXp"' } as const sat
 /**
  * Owns member XP, reward roles and level-up announcements.
  *
- * Only total XP is stored; levels are derived on read. Chat XP is granted per message behind an in-memory cooldown, which a restart merely resets. Voice XP is granted by a periodic tick over the voice states discord.js already caches, so nothing about who is in voice needs rebuilding after a restart. Every write is an atomic increment, so concurrent grants cannot lose updates.
+ * Only total XP is stored; levels are derived on read. Chat XP is granted per message behind an in-memory cooldown, which a restart merely resets. The amount depends on the message: its length, whether it repeats the author's recent messages, whether it looks like gibberish and how many other members are talking in the channel. That state is in memory too, so a restart only forgets who spoke recently. Voice XP is granted by a periodic tick over the voice states discord.js already caches, so nothing about who is in voice needs rebuilding after a restart. Every write is an atomic increment, so concurrent grants cannot lose updates.
  */
 export class LevelingService {
 	private readonly chatCooldowns = new Map<string, number>();
+	private readonly recentMessages = new Map<string, { text: string; at: number }[]>();
+	private readonly channelActivity = new Map<string, { userId: string; at: number }[]>();
+	private readonly verifiedAt = new Map<string, number>();
 	private ticking = false;
 
 	/**
@@ -60,6 +73,7 @@ export class LevelingService {
 	 * @param guildSettingsService - Source of the cached per-guild leveling configuration.
 	 * @param i18n - Locale bundles for announcements and audit log reasons.
 	 * @param activityLog - Destination for the level-up activity records.
+	 * @param libreTranslate - Second opinion on whether a long message is natural language.
 	 * @param logger - Logger instance used to report operations and errors.
 	 */
 	public constructor(
@@ -67,11 +81,12 @@ export class LevelingService {
 		private readonly guildSettingsService: GuildSettingsService,
 		private readonly i18n: I18N,
 		private readonly activityLog: Pick<ActivityLogService, 'publish'>,
+		private readonly libreTranslate: Pick<LibreTranslateService, 'detect' | 'detectConfidence'>,
 		private readonly logger: ShiveronLogger,
 	) {}
 
 	/**
-	 * Credits chat XP for a message when leveling is enabled, the author is off cooldown and the message came from a person in a server. Failures are logged and never propagate, so leveling cannot disturb the handlers that call it.
+	 * Credits chat XP for a message when leveling is enabled, the author is off cooldown and the message earns something. Messages that are too short, look like gibberish or repeat the author's recent messages earn nothing and leave the cooldown free. The gain scales with the message's length and rises while other members are talking in the channel. Failures are logged and never propagate, so leveling cannot disturb the handlers that call it.
 	 * @param message - The newly created message.
 	 */
 	public async awardMessageXp(message: Message): Promise<void> {
@@ -80,21 +95,27 @@ export class LevelingService {
 			const settings = await this.guildSettingsService.createOrGetGuildSettings(message.guildId);
 			if (!settings.levelingEnabled) return;
 
-			// The cooldown is claimed before the write so two simultaneous messages cannot both be paid.
+			const assessment = assessMessage(message.content);
+			if (assessment.verdict !== 'ok') return;
+
 			const key = `${message.guildId}:${message.author.id}`;
 			const now = Date.now();
-			const last = this.chatCooldowns.get(key);
-			if (last !== undefined && now - last < LEVELING_CHAT_COOLDOWN_MS) return;
-			this.chatCooldowns.set(key, now);
+			if (this.rememberMessage(key, normalizeForRepeat(message.content), now)) return;
+			const partners = this.recordActivity(`${message.guildId}:${message.channelId}`, message.author.id, now);
+			if (this.onCooldown(key, now)) return;
+			if (assessment.needsVerification && !(await this.looksIntelligible(key, assessment.prose))) return;
 
-			const gain = {
-				userId: message.author.id,
-				chatXp: randomInt(LEVELING_CHAT_XP_MIN, LEVELING_CHAT_XP_MAX + 1),
-			};
+			// The cooldown is claimed after the awaits above and before the write, so two simultaneous messages cannot both be paid.
+			const claimedAt = Date.now();
+			if (this.onCooldown(key, claimedAt)) return;
+			this.chatCooldowns.set(key, claimedAt);
+
+			const base = randomInt(LEVELING_CHAT_XP_MIN, LEVELING_CHAT_XP_MAX + 1);
+			const chatXp = Math.max(1, Math.round(base * assessment.lengthFactor * conversationFactor(partners)));
 			await this.awardXp(
 				message.guild,
 				settings,
-				[{ ...gain, voiceXp: 0, voiceSeconds: 0 }],
+				[{ userId: message.author.id, chatXp, voiceXp: 0, voiceSeconds: 0 }],
 				() => message.channel,
 			);
 		} catch (error) {
@@ -326,11 +347,91 @@ export class LevelingService {
 		await this.pool.query('DELETE FROM "levelReward" WHERE "guildId" = $1 AND "roleId" = $2', [guildId, roleId]);
 	}
 
-	private pruneChatCooldowns(): void {
-		const cutoff = Date.now() - LEVELING_CHAT_COOLDOWN_MS;
-		for (const [key, grantedAt] of this.chatCooldowns) {
-			if (grantedAt <= cutoff) this.chatCooldowns.delete(key);
+	/**
+	 * Tells whether a member was paid for chat less than one cooldown ago.
+	 * @param key - Guild and member key.
+	 * @param now - The current time in milliseconds.
+	 * @returns `true` when the member must wait.
+	 */
+	private onCooldown(key: string, now: number): boolean {
+		const last = this.chatCooldowns.get(key);
+		return last !== undefined && now - last < LEVELING_CHAT_COOLDOWN_MS;
+	}
+
+	/**
+	 * Adds a message to a member's recent history and compares it with what was there.
+	 * @param key - Guild and member key.
+	 * @param normalized - The message after `normalizeForRepeat`.
+	 * @param now - The current time in milliseconds.
+	 * @returns `true` when the message repeats one of the member's recent messages.
+	 */
+	private rememberMessage(key: string, normalized: string, now: number): boolean {
+		const history = (this.recentMessages.get(key) ?? []).filter(
+			({ at }) => now - at < LEVELING_CHAT_REPEAT_WINDOW_MS,
+		);
+		const repeat = isRepeat(
+			normalized,
+			history.map(({ text }) => text),
+			LEVELING_CHAT_REPEAT_SIMILARITY,
+		);
+		history.push({ text: normalized, at: now });
+		this.recentMessages.set(key, history.slice(-LEVELING_CHAT_REPEAT_HISTORY));
+		return repeat;
+	}
+
+	/**
+	 * Records that a member spoke in a channel and counts who else did recently.
+	 * @param channelKey - Guild and channel key.
+	 * @param userId - The author.
+	 * @param now - The current time in milliseconds.
+	 * @returns The number of distinct other members who wrote in the channel within the conversation window.
+	 */
+	private recordActivity(channelKey: string, userId: string, now: number): number {
+		const recent = (this.channelActivity.get(channelKey) ?? []).filter(
+			({ at }) => now - at < LEVELING_CONVERSATION_WINDOW_MS,
+		);
+		const partners = new Set(recent.map((entry) => entry.userId));
+		partners.delete(userId);
+		recent.push({ userId, at: now });
+		this.channelActivity.set(channelKey, recent.slice(-LEVELING_CONVERSATION_MAX_ENTRIES));
+		return partners.size;
+	}
+
+	/**
+	 * Decides whether a long message reads as natural language. The local detector settles most messages; only when it cannot, LibreTranslate is asked, at most once per interval per member. An unavailable, slow or throttled check lets the message through, because the cooldown already bounds what it can earn.
+	 * @param key - Guild and member key.
+	 * @param prose - The message without mentions, links, code and emoji.
+	 * @returns `false` only when LibreTranslate reports a confidence below the minimum.
+	 */
+	private async looksIntelligible(key: string, prose: string): Promise<boolean> {
+		if (this.libreTranslate.detect(prose)?.reliable) return true;
+		const now = Date.now();
+		const last = this.verifiedAt.get(key);
+		if (last !== undefined && now - last < LEVELING_CHAT_VERIFY_INTERVAL_MS) return true;
+		this.verifiedAt.set(key, now);
+		try {
+			const confidence = await this.libreTranslate.detectConfidence(prose, LEVELING_CHAT_VERIFY_TIMEOUT_MS);
+			return confidence === null || confidence >= LEVELING_CHAT_VERIFY_MIN_CONFIDENCE;
+		} catch (error) {
+			this.logger.debug(`Skipped the chat intelligibility check: ${error}`);
+			return true;
 		}
+	}
+
+	/**
+	 * Drops every in-memory entry that has outlived the window it is used for.
+	 */
+	private pruneChatCooldowns(): void {
+		const now = Date.now();
+		const expire = <T>(map: Map<string, T>, isStale: (value: T) => boolean): void => {
+			for (const [key, value] of map) {
+				if (isStale(value)) map.delete(key);
+			}
+		};
+		expire(this.chatCooldowns, (grantedAt) => now - grantedAt >= LEVELING_CHAT_COOLDOWN_MS);
+		expire(this.verifiedAt, (checkedAt) => now - checkedAt >= LEVELING_CHAT_VERIFY_INTERVAL_MS);
+		expire(this.recentMessages, (list) => list.every(({ at }) => now - at >= LEVELING_CHAT_REPEAT_WINDOW_MS));
+		expire(this.channelActivity, (list) => list.every(({ at }) => now - at >= LEVELING_CONVERSATION_WINDOW_MS));
 	}
 
 	private async awardVoiceXp(guild: Guild): Promise<void> {

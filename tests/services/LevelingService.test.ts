@@ -10,6 +10,8 @@ import {
 	LEVELING_CHAT_COOLDOWN_MS,
 	LEVELING_CHAT_XP_MAX,
 	LEVELING_CHAT_XP_MIN,
+	LEVELING_CHAT_VERIFY_INTERVAL_MS,
+	LEVELING_CONVERSATION_WINDOW_MS,
 	LEVELING_VOICE_MUTED_XP_PER_TICK,
 	LEVELING_VOICE_XP_PER_TICK,
 } from '../../src/utils/constants.js';
@@ -29,6 +31,23 @@ let roleChanges: { added: string[]; removed: string[] };
 let roleLimit: number;
 let published: unknown[][];
 let service: LevelingService;
+let verifyCalls: string[];
+let detection: { reliable: boolean } | null;
+let confidence: number | null | Error;
+
+/** A LibreTranslate stub: the local detector's answer and the instance's confidence are set per test. */
+const translate = {
+	detect: () => detection,
+	detectConfidence: async (text: string) => {
+		verifyCalls.push(text);
+		if (confidence instanceof Error) throw confidence;
+		return confidence;
+	},
+} as never;
+
+/** An ordinary message long enough to earn its full gain. */
+const SENTENCE =
+	'I think the new release fixed most of the crashes we saw last week, but the voice channels still lag a bit when more than five people join at once.';
 
 beforeEach(() => {
 	totals = new Map();
@@ -43,6 +62,9 @@ beforeEach(() => {
 	};
 	sent = [];
 	published = [];
+	verifyCalls = [];
+	detection = { reliable: true };
+	confidence = 90;
 	roleChanges = { added: [], removed: [] };
 	roleLimit = 100;
 	// A fresh service per test, because chat cooldowns live in the instance.
@@ -54,6 +76,7 @@ beforeEach(() => {
 		} as unknown as GuildSettingsService,
 		{ getTranslator: () => echoTranslator } as unknown as I18N,
 		{ publish: async (...args: unknown[]) => void published.push(args) },
+		translate,
 		silentLogger,
 	);
 });
@@ -130,6 +153,8 @@ function message(channelSends = sent, overrides: Record<string, unknown> = {}, t
 		id: 'm1',
 		guildId: 'g1',
 		guild: target,
+		channelId: 'chat',
+		content: SENTENCE,
 		author: { id: 'u1', bot: false },
 		webhookId: null,
 		system: false,
@@ -154,13 +179,13 @@ test('a chat message earns between the minimum and maximum XP', async () => {
 
 test('messages inside the cooldown are not paid, and the next window is', async (t) => {
 	t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
-	const first = message(sent, { author: { id: 'cool', bot: false } });
-	await service.awardMessageXp(first);
-	await service.awardMessageXp(first);
+	const from = (content: string) => message(sent, { author: { id: 'cool', bot: false }, content });
+	await service.awardMessageXp(from('The first message is about the weather in Poitiers today.'));
+	await service.awardMessageXp(from('A second and quite different message about my homework.'));
 	assert.equal(writes.length, 1);
 
 	t.mock.timers.tick(LEVELING_CHAT_COOLDOWN_MS);
-	await service.awardMessageXp(first);
+	await service.awardMessageXp(from('Finally a third one, this time about dinner plans tonight.'));
 	assert.equal(writes.length, 2);
 });
 
@@ -181,6 +206,7 @@ test('a failing write is logged and never reaches the caller', async () => {
 		{ createOrGetGuildSettings: async () => settings } as unknown as GuildSettingsService,
 		{ getTranslator: () => echoTranslator } as unknown as I18N,
 		{ publish: async (...args: unknown[]) => void published.push(args) },
+		translate,
 		silentLogger,
 	);
 	await failing.awardMessageXp(message(sent, { author: { id: 'fail', bot: false } }));
@@ -327,6 +353,7 @@ test('restoring rewards re-grants the role a returning member earned', async () 
 		{ createOrGetGuildSettings: async () => settings } as unknown as GuildSettingsService,
 		{ getTranslator: () => echoTranslator } as unknown as I18N,
 		{ publish: async (...args: unknown[]) => void published.push(args) },
+		translate,
 		silentLogger,
 	);
 	const target = guild();
@@ -352,4 +379,101 @@ test('replacing never removes the lower reward when the higher one cannot be gra
 	totals.set('u1', { chatXp: 95, voiceXp: 0 });
 	await service.awardMessageXp(message(sent, {}, guild(['five'])));
 	assert.deepEqual(roleChanges, { added: [], removed: [] });
+});
+
+const chat = (userId: string, content: string, channelId = 'chat') =>
+	message(sent, { author: { id: userId, bot: false }, content, channelId });
+
+test('short, empty and gibberish messages earn nothing and leave the cooldown free', async () => {
+	for (const content of ['ok', '', 'lol', 'aaaaaaaaaaaaaaaa', 'qsdfqsdfqsdf wxcvbnwxcvbn']) {
+		await service.awardMessageXp(chat('quality', content));
+	}
+	assert.equal(writes.length, 0);
+	await service.awardMessageXp(chat('quality', SENTENCE));
+	assert.equal(writes.length, 1);
+});
+
+test('repeating a message, even reformatted, is not paid after the cooldown', async (t) => {
+	t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+	await service.awardMessageXp(chat('repeat', 'Does anyone want to play something tonight?'));
+	t.mock.timers.tick(LEVELING_CHAT_COOLDOWN_MS);
+	await service.awardMessageXp(chat('repeat', 'does anyone want to PLAY something tonight'));
+	assert.equal(writes.length, 1);
+	t.mock.timers.tick(LEVELING_CHAT_COOLDOWN_MS);
+	await service.awardMessageXp(chat('repeat', 'A different thought entirely about the upcoming exams.'));
+	assert.equal(writes.length, 2);
+});
+
+test('a longer message earns more than a short one', async (t) => {
+	t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+	// Each short message sits alone in its channel, so only its length sets the gain, which stays below the minimum base XP.
+	let short = 0;
+	let long = 0;
+	for (let i = 0; i < 30; i++) {
+		totals.clear();
+		await service.awardMessageXp(chat(`s${i}`, 'see you later folks', `short${i}`));
+		short = Math.max(short, totals.get(`s${i}`)?.chatXp ?? 0);
+		await service.awardMessageXp(chat(`l${i}`, SENTENCE));
+		long = Math.max(long, totals.get(`l${i}`)?.chatXp ?? 0);
+	}
+	assert.ok(short < LEVELING_CHAT_XP_MIN, `short messages peaked at ${short}`);
+	assert.ok(long >= LEVELING_CHAT_XP_MIN);
+});
+
+test('talking with others in the same channel earns a bonus, other channels do not count', async (t) => {
+	t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+	await service.awardMessageXp(chat('a', SENTENCE));
+	await service.awardMessageXp(
+		chat('b', 'Honestly the lag only happens for me when the stream is running at the same time.'),
+	);
+	await service.awardMessageXp(
+		chat('lonely', 'I am writing in another channel entirely, nobody here but me today.', 'other'),
+	);
+	let best = 0;
+	for (let i = 0; i < 40; i++) {
+		await service.awardMessageXp(
+			chat(`c${i}`, `Message number ${i}: I also noticed the lag during the evening session yesterday.`),
+		);
+		best = Math.max(best, totals.get(`c${i}`)?.chatXp ?? 0);
+	}
+	assert.ok(best > LEVELING_CHAT_XP_MAX, `best gain ${best} never exceeded the plain maximum`);
+	assert.ok((totals.get('lonely')?.chatXp ?? 0) <= LEVELING_CHAT_XP_MAX);
+
+	t.mock.timers.tick(LEVELING_CONVERSATION_WINDOW_MS);
+	await service.awardMessageXp(chat('late', 'Much later and the channel has been quiet for a good while now.'));
+	assert.ok((totals.get('late')?.chatXp ?? 0) <= LEVELING_CHAT_XP_MAX);
+});
+
+test('an unclear long message is checked once, and gibberish confidence blocks the XP', async (t) => {
+	t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+	detection = { reliable: false };
+	confidence = 3;
+	await service.awardMessageXp(chat('nonsense', SENTENCE));
+	assert.equal(verifyCalls.length, 1);
+	assert.equal(writes.length, 0);
+
+	// Throttled: a second check inside the interval is skipped and the message passes.
+	await service.awardMessageXp(
+		chat('nonsense', 'Another long and perfectly readable message about tomorrow morning.'),
+	);
+	assert.equal(verifyCalls.length, 1);
+	assert.equal(writes.length, 1);
+
+	t.mock.timers.tick(LEVELING_CHAT_VERIFY_INTERVAL_MS + LEVELING_CHAT_COOLDOWN_MS);
+	confidence = 85;
+	await service.awardMessageXp(chat('nonsense', 'And one more readable message once the throttle has expired.'));
+	assert.equal(verifyCalls.length, 2);
+	assert.equal(writes.length, 2);
+});
+
+test('a reliable local detection or a failed check never blocks XP', async () => {
+	await service.awardMessageXp(chat('reliable', SENTENCE));
+	assert.equal(verifyCalls.length, 0);
+	assert.equal(writes.length, 1);
+
+	detection = null;
+	confidence = new Error('LibreTranslate is down');
+	await service.awardMessageXp(chat('down', SENTENCE));
+	assert.equal(verifyCalls.length, 1);
+	assert.equal(writes.length, 2);
 });

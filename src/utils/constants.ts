@@ -108,6 +108,37 @@ export const LEVELING_CHAT_COOLDOWN_MS = MS_PER_MINUTE;
 export const LEVELING_CHAT_XP_MIN = 15;
 export const LEVELING_CHAT_XP_MAX = 25;
 
+// Chat message quality. Lengths count letters and digits left after mentions, links, code and emoji are removed.
+export const LEVELING_CHAT_MIN_CHARS = 8;
+export const LEVELING_CHAT_MIN_WORDS = 2;
+// Length at which a message earns its full XP; shorter ones scale linearly from the minimum factor.
+export const LEVELING_CHAT_FULL_LENGTH = 100;
+export const LEVELING_CHAT_MIN_LENGTH_FACTOR = 0.4;
+
+// A message is a repeat when it is at least this similar (Dice coefficient on character pairs) to one of the member's last few messages.
+export const LEVELING_CHAT_REPEAT_HISTORY = 5;
+export const LEVELING_CHAT_REPEAT_SIMILARITY = 0.85;
+export const LEVELING_CHAT_REPEAT_WINDOW_MS = 10 * MS_PER_MINUTE;
+
+// Gibberish heuristics: longest run of one character, distinct characters in total, distinct words per word, vowels per letter, and the longest plausible word.
+export const LEVELING_CHAT_MAX_CHAR_RUN = 5;
+export const LEVELING_CHAT_MIN_DISTINCT_CHARS = 5;
+export const LEVELING_CHAT_MIN_DISTINCT_WORD_RATIO = 0.5;
+export const LEVELING_CHAT_MIN_VOWEL_RATIO = 0.15;
+export const LEVELING_CHAT_MAX_WORD_LENGTH = 30;
+
+// Messages this long whose language the local detector cannot settle are checked by LibreTranslate, which must report at least this confidence (0 to 100). Each member is checked at most once per interval, and a slow or failed check lets the message through.
+export const LEVELING_CHAT_VERIFY_MIN_CHARS = 20;
+export const LEVELING_CHAT_VERIFY_MIN_CONFIDENCE = 20;
+export const LEVELING_CHAT_VERIFY_INTERVAL_MS = 10 * MS_PER_SECOND;
+export const LEVELING_CHAT_VERIFY_TIMEOUT_MS = 2 * MS_PER_SECOND;
+
+// Active discussion: other members who wrote in the same channel within the window raise the gain by the bonus each, up to the maximum.
+export const LEVELING_CONVERSATION_WINDOW_MS = 5 * MS_PER_MINUTE;
+export const LEVELING_CONVERSATION_BONUS_PER_PARTNER = 0.25;
+export const LEVELING_CONVERSATION_MAX_BONUS = 0.5;
+export const LEVELING_CONVERSATION_MAX_ENTRIES = 30;
+
 // How often members in voice channels are credited, and the XP granted per credit when unmuted or muted.
 export const LEVELING_VOICE_TICK_MS = MS_PER_MINUTE;
 export const LEVELING_VOICE_XP_PER_TICK = 6;

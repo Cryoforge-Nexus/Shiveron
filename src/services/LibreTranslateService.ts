@@ -95,6 +95,7 @@ class LRUCache<T> {
  * - Single-string translation, with the source language detected locally when not given
  * - Local language detection, restricted to the languages the running instance can translate
  * - Listing all languages supported by the running instance
+ * - Confidence of the instance's own detection, for callers that want a second opinion
  * - Health check to detect when the service is unavailable
  *
  * Detection runs in-process with `eld` rather than through LibreTranslate's `/detect`: it is accurate on short chat text, costs no round trip, and lets every message be screened before anything is sent to the instance. Before translating, mentions, links, code, emoji and similar spans are swapped for placeholders and restored afterwards, so the engine sees only prose. Translation results are cached in memory.
@@ -239,6 +240,24 @@ export class LibreTranslateService {
 		}
 
 		return { language: result.language, reliable: result.isReliable(), scores: result.getScores() };
+	}
+
+	/**
+	 * Asks the instance how confident it is that a text is natural language, through `/detect`.
+	 *
+	 * @param text - The text to check, already free of mentions, links and emoji.
+	 * @param timeoutMs - Milliseconds to wait before giving up.
+	 * @returns The confidence of the instance's best guess, from 0 to 100, or `null` when it returned no guess.
+	 * @throws When the request is aborted, the connection fails, or the instance answers with a non-2xx status.
+	 */
+	public async detectConfidence(text: string, timeoutMs: number): Promise<number | null> {
+		const guesses = await this.request<{ confidence: number; language: string }[]>('/detect', timeoutMs, {
+			q: text,
+		});
+		return guesses.reduce<number | null>(
+			(best, guess) => (best === null || guess.confidence > best ? guess.confidence : best),
+			null,
+		);
 	}
 
 	/**
