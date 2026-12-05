@@ -113,7 +113,7 @@ The **Server and channels** route includes threads and invitations. Invite creat
 
 ## Leveling
 
-`LevelingService` owns member XP, reward roles and level-up announcements. It is off in every server until an administrator enables it in `/setup`.
+`LevelingService` owns member XP, reward roles and level-up announcements. Each level-up is also published to the `leveling` activity log category through `ActivityLogService`, independently of the announcement mode. It is off in every server until an administrator enables it in `/setup`.
 
 - Only chat and voice XP are stored, in `memberLevel`. The level, the progress bar and the chat hours estimate are derived on read from the curve in `src/utils/leveling.ts`, so changing the curve or the rates in `constants.ts` needs no data migration. Rank is one more than the number of members with more total XP.
 - Chat XP is granted from `MessageCreateEvent` before any translation work, behind a per-member cooldown held in memory. A restart forgets the cooldowns, which lets one extra message through.

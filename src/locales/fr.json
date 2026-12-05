@@ -313,7 +313,8 @@
             "members": "Membres",
             "roles": "Rôles",
             "moderation": "Modération",
-            "server": "Serveur et salons"
+            "server": "Serveur et salons",
+            "leveling": "Niveaux"
         },
         "setup": {
             "title": "Journal d’activité",
@@ -355,6 +356,7 @@
             "warn": "Membre averti par Shiveron",
             "auto_ban": "Membre banni après avoir atteint la limite d’avertissements",
             "purge": "Messages nettoyés par Shiveron",
+            "level_up": "Niveau atteint",
             "nickname_change": "Surnom modifié",
             "member_roles_added": "Rôles attribués au membre",
             "member_roles_removed": "Rôles retirés au membre",
@@ -380,6 +382,8 @@
             "unavailable": "Indisponible",
             "no_text": "Aucun texte",
             "none": "Aucun",
+            "level_up": "Le membre <@${user}> a atteint le niveau **${level}**",
+            "level_rewards": "Récompenses · ${roles}",
             "user": "Membre <@${user}> · `${user}`",
             "role": "Rôle `${role}`\n${name}",
             "channel": "Salon `${channel}`\n${name}",

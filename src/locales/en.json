@@ -313,7 +313,8 @@
             "members": "Members",
             "roles": "Roles",
             "moderation": "Moderation",
-            "server": "Server and channels"
+            "server": "Server and channels",
+            "leveling": "Leveling"
         },
         "setup": {
             "title": "Activity Logs",
@@ -355,6 +356,7 @@
             "warn": "Member warned by Shiveron",
             "auto_ban": "Member banned after reaching the warning limit",
             "purge": "Messages purged by Shiveron",
+            "level_up": "Level reached",
             "nickname_change": "Nickname changed",
             "member_roles_added": "Roles given to member",
             "member_roles_removed": "Roles removed from member",
@@ -380,6 +382,8 @@
             "unavailable": "Unavailable",
             "no_text": "No text",
             "none": "None",
+            "level_up": "Member <@${user}> reached level **${level}**",
+            "level_rewards": "Rewards · ${roles}",
             "user": "Member <@${user}> · `${user}`",
             "role": "Role `${role}`\n${name}",
             "channel": "Channel `${channel}`\n${name}",

@@ -124,4 +124,7 @@ export const migrations = [
 		PRIMARY KEY ("guildId", level)
 	);
 	`,
+	`
+	ALTER TABLE "guildSettings" ADD COLUMN "levelingLogChannelId" varchar(255);
+	`,
 ] as const;

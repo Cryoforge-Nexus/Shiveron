@@ -14,6 +14,7 @@ import {
 	MS_PER_SECOND,
 } from '../utils/constants.js';
 import { levelFromXp, planRewardRoles, voiceXpAwards, type VoiceParticipant } from '../utils/leveling.js';
+import type { ActivityLogService } from './ActivityLogService.js';
 import type { GuildSettingsService } from './GuildSettingsService.js';
 
 /** XP to add to one member in one write. */
@@ -58,12 +59,14 @@ export class LevelingService {
 	 * @param pool - PostgreSQL connection pool.
 	 * @param guildSettingsService - Source of the cached per-guild leveling configuration.
 	 * @param i18n - Locale bundles for announcements and audit log reasons.
+	 * @param activityLog - Destination for the level-up activity records.
 	 * @param logger - Logger instance used to report operations and errors.
 	 */
 	public constructor(
 		private readonly pool: Pool,
 		private readonly guildSettingsService: GuildSettingsService,
 		private readonly i18n: I18N,
+		private readonly activityLog: Pick<ActivityLogService, 'publish'>,
 		private readonly logger: ShiveronLogger,
 	) {}
 
@@ -388,6 +391,23 @@ export class LevelingService {
 	): Promise<void> {
 		const member = guild.members.cache.get(userId) ?? (await guild.members.fetch(userId).catch(() => null));
 		const granted = member ? await this.syncRewardRoles(member, level, settings) : [];
+		await this.activityLog.publish(
+			guild,
+			'leveling',
+			'level_up',
+			(t) =>
+				[
+					t('activity_log.detail.level_up', { user: userId, level }),
+					...(granted.length
+						? [
+								t('activity_log.detail.level_rewards', {
+									roles: granted.map((id) => `<@&${id}>`).join(', '),
+								}),
+							]
+						: []),
+				].join('\n'),
+			{ author: member?.user ?? null },
+		);
 
 		const channel =
 			settings.levelUpMode === 'active'

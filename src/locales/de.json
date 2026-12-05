@@ -313,7 +313,8 @@
             "members": "Mitglieder",
             "roles": "Rollen",
             "moderation": "Moderation",
-            "server": "Server und Kanäle"
+            "server": "Server und Kanäle",
+            "leveling": "Level"
         },
         "setup": {
             "title": "Aktivitätsprotokolle",
@@ -355,6 +356,7 @@
             "warn": "Mitglied von Shiveron verwarnt",
             "auto_ban": "Mitglied nach Erreichen der Verwarnungsgrenze gesperrt",
             "purge": "Nachrichten von Shiveron bereinigt",
+            "level_up": "Level erreicht",
             "nickname_change": "Spitzname geändert",
             "member_roles_added": "Rollen an Mitglied vergeben",
             "member_roles_removed": "Rollen vom Mitglied entfernt",
@@ -380,6 +382,8 @@
             "unavailable": "Nicht verfügbar",
             "no_text": "Kein Text",
             "none": "Kein Eintrag",
+            "level_up": "Mitglied <@${user}> hat Level **${level}** erreicht",
+            "level_rewards": "Belohnungen · ${roles}",
             "user": "Mitglied <@${user}> · `${user}`",
             "role": "Rolle `${role}`\n${name}",
             "channel": "Kanal `${channel}`\n${name}",

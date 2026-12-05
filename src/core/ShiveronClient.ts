@@ -61,7 +61,13 @@ export class ShiveronClient extends Client {
 		this.voiceService = new VoiceService(this.db.pool, this.logger);
 		this.i18n = new I18N();
 		this.activityLogService = new ActivityLogService(this.guildSettingsService, this.i18n, this.logger);
-		this.levelingService = new LevelingService(this.db.pool, this.guildSettingsService, this.i18n, this.logger);
+		this.levelingService = new LevelingService(
+			this.db.pool,
+			this.guildSettingsService,
+			this.i18n,
+			this.activityLogService,
+			this.logger,
+		);
 		this.libreTranslate = new LibreTranslateService(this.logger);
 	}
 

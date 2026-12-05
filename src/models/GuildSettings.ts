@@ -14,6 +14,7 @@ export interface GuildSettings {
 	roleLogChannelId: string | null;
 	moderationLogChannelId: string | null;
 	serverLogChannelId: string | null;
+	levelingLogChannelId: string | null;
 	tempChannelId: string | null;
 	maxWarnings: number | null;
 	lang: string;

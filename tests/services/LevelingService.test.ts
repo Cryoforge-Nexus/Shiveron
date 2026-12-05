@@ -27,6 +27,7 @@ let settings: Partial<GuildSettings>;
 let sent: { channel: string; content: string; allowedMentions: unknown }[];
 let roleChanges: { added: string[]; removed: string[] };
 let roleLimit: number;
+let published: unknown[][];
 let service: LevelingService;
 
 beforeEach(() => {
@@ -41,6 +42,7 @@ beforeEach(() => {
 		lang: 'en',
 	};
 	sent = [];
+	published = [];
 	roleChanges = { added: [], removed: [] };
 	roleLimit = 100;
 	// A fresh service per test, because chat cooldowns live in the instance.
@@ -51,6 +53,7 @@ beforeEach(() => {
 			getGuildSettingsById: async () => settings,
 		} as unknown as GuildSettingsService,
 		{ getTranslator: () => echoTranslator } as unknown as I18N,
+		{ publish: async (...args: unknown[]) => void published.push(args) },
 		silentLogger,
 	);
 });
@@ -177,6 +180,7 @@ test('a failing write is logged and never reaches the caller', async () => {
 		{ query: async () => Promise.reject(new Error('database down')) } as never,
 		{ createOrGetGuildSettings: async () => settings } as unknown as GuildSettingsService,
 		{ getTranslator: () => echoTranslator } as unknown as I18N,
+		{ publish: async (...args: unknown[]) => void published.push(args) },
 		silentLogger,
 	);
 	await failing.awardMessageXp(message(sent, { author: { id: 'fail', bot: false } }));
@@ -189,6 +193,22 @@ test('crossing a level announces it in the channel where the member was active, 
 	assert.equal(sent[0]?.channel, 'chat');
 	assert.match(sent[0]?.content ?? '', /^leveling\.announce\.level_up .*"level":1/);
 	assert.deepEqual(sent[0]?.allowedMentions, { parse: [] });
+});
+
+test('a level-up is recorded in the leveling activity log even when announcements are off', async () => {
+	settings.levelUpMode = 'off';
+	totals.set('u1', { chatXp: 95, voiceXp: 0 });
+	await service.awardMessageXp(message());
+	assert.equal(sent.length, 0);
+	assert.equal(published.length, 1);
+	assert.equal(published[0]?.[1], 'leveling');
+	assert.equal(published[0]?.[2], 'level_up');
+});
+
+test('a level-up below the next level is not recorded', async () => {
+	totals.set('quiet', { chatXp: 0, voiceXp: 0 });
+	await service.awardMessageXp(message(sent, { author: { id: 'quiet', bot: false } }));
+	assert.equal(published.length, 0);
 });
 
 test('a level-up inside a level is silent', async () => {
@@ -306,6 +326,7 @@ test('restoring rewards re-grants the role a returning member earned', async () 
 		} as never,
 		{ createOrGetGuildSettings: async () => settings } as unknown as GuildSettingsService,
 		{ getTranslator: () => echoTranslator } as unknown as I18N,
+		{ publish: async (...args: unknown[]) => void published.push(args) },
 		silentLogger,
 	);
 	const target = guild();

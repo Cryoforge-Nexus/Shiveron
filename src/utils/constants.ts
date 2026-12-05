@@ -26,6 +26,7 @@ export const ACTIVITY_LOG_CHANNEL_SETTINGS = {
 	roles: 'roleLogChannelId',
 	moderation: 'moderationLogChannelId',
 	server: 'serverLogChannelId',
+	leveling: 'levelingLogChannelId',
 } as const;
 
 export type ActivityLogCategory = keyof typeof ACTIVITY_LOG_CHANNEL_SETTINGS;
@@ -79,6 +80,7 @@ export const ACTIVITY_LOG_APPEARANCE = {
 	warn: ['⚠️', ACTIVITY_LOG_COLORS.caution],
 	auto_ban: ['🔨', ACTIVITY_LOG_COLORS.severe],
 	purge: ['🧹', ACTIVITY_LOG_COLORS.severe],
+	level_up: ['⭐', ACTIVITY_LOG_COLORS.normal],
 } as const;
 
 // Interaction / collector timeouts
