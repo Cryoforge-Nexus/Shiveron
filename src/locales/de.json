@@ -153,6 +153,25 @@
         },
         "ping": {
             "success": "🏓 Pong! Latenz beträgt ${latency}ms."
+        },
+        "rank": {
+            "bot": "Bots sammeln keine XP.",
+            "level": "**Level ${level}** · Rang ${rank}",
+            "progress": "${bar} ${current} / ${required} XP",
+            "chat": "Chat",
+            "voice": "Sprache",
+            "total": "Gesamt",
+            "chat_value": "${xp} XP\n≈ ${time} im Chat",
+            "voice_value": "${xp} XP\n${time} im Sprachkanal",
+            "total_value": "${xp} XP"
+        },
+        "leaderboard": {
+            "title": {
+                "chat": "Chat-Rangliste",
+                "voice": "Sprach-Rangliste"
+            },
+            "empty": "Noch niemand hat XP dieser Art gesammelt.",
+            "entry": "**${position}.** ${user} · Level ${level} · ${xp} XP"
         }
     },
     "temp_voice": {
@@ -270,7 +289,12 @@
         "dm_fallback": "${user} Ich konnte dir keine Direktnachricht schicken, deshalb kommt sie hier. Diese Nachricht verschwindet in ${seconds} s."
     },
     "error": {
-        "moderation": {"self":"Du kannst dich nicht selbst moderieren.","administrator":"Ich kann keine Administratoren moderieren.","hierarchy":"Deine höchste Rolle muss über der höchsten Rolle des Mitglieds liegen.","member_not_found":"Ich kann das angegebene Mitglied nicht finden."},
+        "moderation": {
+            "self": "Du kannst dich nicht selbst moderieren.",
+            "administrator": "Ich kann keine Administratoren moderieren.",
+            "hierarchy": "Deine höchste Rolle muss über der höchsten Rolle des Mitglieds liegen.",
+            "member_not_found": "Ich kann das angegebene Mitglied nicht finden."
+        },
         "command_failed": "Beim Ausführen dieses Befehls ist ein Fehler aufgetreten!",
         "invalid_time_format": "Ungültiges Format. Nutze eine Zahl gefolgt von: min, h, d, m oder y."
     },
@@ -418,6 +442,63 @@
             "server_unmuted": "Stummschaltung durch Server aufgehoben",
             "server_deafened": "Audio vom Server deaktiviert",
             "server_undeafened": "Audio vom Server wieder aktiviert"
+        }
+    },
+    "leveling": {
+        "disabled": "Leveling ist auf diesem Server nicht aktiviert.",
+        "audit_reason": "Belohnung für Level ${level}",
+        "duration": "${hours} Std. ${minutes} Min.",
+        "announce": {
+            "level_up": "🎉 ${user} hat Level **${level}** erreicht!",
+            "reward": "🎉 ${user} hat Level **${level}** erreicht und erhält ${roles}!"
+        },
+        "setup": {
+            "title": "Leveling",
+            "description": "Chat- und Sprach-XP, Level-Ankündigungen und Belohnungsrollen.",
+            "summary": "Leveling ist ${state} · ${rewards} Belohnungsrolle(n)",
+            "enabled": "aktiviert",
+            "disabled": "deaktiviert",
+            "status": "**Leveling:** ${state}\n**Ankündigungen:** ${announcements}\n**Belohnungsrollen:** ${stacking}\n${rewards}",
+            "announcements": {
+                "active": "im Kanal, in dem das Mitglied aktiv war",
+                "channel": "in ${channel}",
+                "off": "aus"
+            },
+            "stacking": {
+                "stack": "erhaltene Rollen werden gesammelt",
+                "replace": "eine neue Belohnung ersetzt die vorherige"
+            },
+            "rewards_none": "Es sind keine Belohnungsrollen eingerichtet.",
+            "reward_line": "Level ${level}: ${role}",
+            "action_prompt": "Wähle, was geändert werden soll",
+            "action": {
+                "enable": "Leveling aktivieren",
+                "disable": "Leveling deaktivieren",
+                "announcements": "Level-Ankündigungen",
+                "stack": "Belohnungsrollen sammeln",
+                "replace": "Vorherige Belohnungsrollen ersetzen",
+                "add_reward": "Belohnungsrolle hinzufügen oder ändern",
+                "remove_reward": "Belohnungsrolle entfernen"
+            },
+            "saved": "Gespeichert.",
+            "announcement_prompt": "Wähle den Kanal für Level-Ankündigungen, kündige im Kanal an, in dem das Mitglied aktiv war, oder schalte sie aus.",
+            "channel_prompt": "Wähle einen Kanal",
+            "button": {
+                "active": "Aktiver Kanal"
+            },
+            "invalid_channel": "Shiveron kann diesen Kanal nicht sehen oder dort keine Nachrichten senden.",
+            "reward_role_prompt": "Wähle die Rolle, die vergeben werden soll.",
+            "role_prompt": "Wähle eine Rolle",
+            "level_title": "Belohnungslevel",
+            "level_label": "Level (1 bis ${max})",
+            "invalid_level": "Das Level muss eine ganze Zahl von 1 bis ${max} sein.",
+            "invalid_role": "Diese Rolle kann nicht als Belohnung vergeben werden.",
+            "role_too_high": "${role} liegt nicht unter der höchsten Rolle von Shiveron und könnte daher nicht vergeben werden. Verschiebe zuerst die Rolle von Shiveron nach oben.",
+            "too_many_rewards": "Ein Server kann höchstens ${max} Belohnungsrollen haben.",
+            "reward_saved": "Mitglieder, die Level ${level} erreichen, erhalten ${role}. Bestehende Mitglieder werden beim nächsten Levelaufstieg aktualisiert.",
+            "remove_prompt": "Wähle die zu entfernende Belohnung",
+            "remove_option": "Level ${level}: ${role}",
+            "reward_removed": "Die Belohnung für Level ${level} wurde entfernt. Mitglieder behalten bereits erhaltene Rollen."
         }
     }
 }

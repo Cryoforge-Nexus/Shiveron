@@ -153,6 +153,25 @@
         },
         "ping": {
             "success": "🏓 Pong ! La latence est de ${latency}ms."
+        },
+        "rank": {
+            "bot": "Les bots ne gagnent pas d'XP.",
+            "level": "**Niveau ${level}** · Rang n°${rank}",
+            "progress": "${bar} ${current} / ${required} XP",
+            "chat": "Discussion",
+            "voice": "Vocal",
+            "total": "Total",
+            "chat_value": "${xp} XP\n≈ ${time} de discussion",
+            "voice_value": "${xp} XP\n${time} en vocal",
+            "total_value": "${xp} XP"
+        },
+        "leaderboard": {
+            "title": {
+                "chat": "Classement discussion",
+                "voice": "Classement vocal"
+            },
+            "empty": "Personne n'a encore gagné d'XP de ce type.",
+            "entry": "**${position}.** ${user} · niveau ${level} · ${xp} XP"
         }
     },
     "temp_voice": {
@@ -270,7 +289,12 @@
         "dm_fallback": "${user} Je n'ai pas pu t'envoyer de message privé, la voici donc. Ce message disparaît dans ${seconds} s."
     },
     "error": {
-        "moderation": {"self":"Tu ne peux pas te modérer toi-même.","administrator":"Je ne peux pas modérer un administrateur.","hierarchy":"Ton rôle le plus élevé doit être au-dessus de celui du membre ciblé.","member_not_found":"Je ne trouve pas le membre indiqué."},
+        "moderation": {
+            "self": "Tu ne peux pas te modérer toi-même.",
+            "administrator": "Je ne peux pas modérer un administrateur.",
+            "hierarchy": "Ton rôle le plus élevé doit être au-dessus de celui du membre ciblé.",
+            "member_not_found": "Je ne trouve pas le membre indiqué."
+        },
         "command_failed": "Une erreur est survenue lors de l'exécution de cette commande !",
         "invalid_time_format": "Format invalide. Utilisez un entier suivi de : min, h, d, m, ou y."
     },
@@ -418,6 +442,63 @@
             "server_unmuted": "micro réactivé par le serveur",
             "server_deafened": "audio coupé par le serveur",
             "server_undeafened": "audio réactivé par le serveur"
+        }
+    },
+    "leveling": {
+        "disabled": "Les niveaux ne sont pas activés sur ce serveur.",
+        "audit_reason": "Récompense du niveau ${level}",
+        "duration": "${hours} h ${minutes} min",
+        "announce": {
+            "level_up": "🎉 ${user} a atteint le niveau **${level}** !",
+            "reward": "🎉 ${user} a atteint le niveau **${level}** et obtient ${roles} !"
+        },
+        "setup": {
+            "title": "Niveaux",
+            "description": "XP en discussion et en vocal, annonces de niveau et rôles de récompense.",
+            "summary": "Niveaux ${state} · ${rewards} rôle(s) de récompense",
+            "enabled": "activés",
+            "disabled": "désactivés",
+            "status": "**Niveaux :** ${state}\n**Annonces :** ${announcements}\n**Rôles de récompense :** ${stacking}\n${rewards}",
+            "announcements": {
+                "active": "dans le salon où le membre était actif",
+                "channel": "dans ${channel}",
+                "off": "désactivées"
+            },
+            "stacking": {
+                "stack": "les rôles obtenus se cumulent",
+                "replace": "une nouvelle récompense remplace la précédente"
+            },
+            "rewards_none": "Aucun rôle de récompense n'est configuré.",
+            "reward_line": "Niveau ${level} : ${role}",
+            "action_prompt": "Choisis ce que tu veux modifier",
+            "action": {
+                "enable": "Activer les niveaux",
+                "disable": "Désactiver les niveaux",
+                "announcements": "Annonces de niveau",
+                "stack": "Cumuler les rôles de récompense",
+                "replace": "Remplacer les rôles de récompense précédents",
+                "add_reward": "Ajouter ou modifier un rôle de récompense",
+                "remove_reward": "Retirer un rôle de récompense"
+            },
+            "saved": "Enregistré.",
+            "announcement_prompt": "Choisis le salon des annonces de niveau, annonce dans le salon où le membre était actif, ou désactive-les.",
+            "channel_prompt": "Choisis un salon",
+            "button": {
+                "active": "Salon actif"
+            },
+            "invalid_channel": "Shiveron ne peut pas voir ce salon ni y envoyer de messages.",
+            "reward_role_prompt": "Choisis le rôle à attribuer.",
+            "role_prompt": "Choisis un rôle",
+            "level_title": "Niveau de la récompense",
+            "level_label": "Niveau (de 1 à ${max})",
+            "invalid_level": "Le niveau doit être un nombre entier de 1 à ${max}.",
+            "invalid_role": "Ce rôle ne peut pas être attribué comme récompense.",
+            "role_too_high": "${role} n'est pas sous le rôle le plus élevé de Shiveron, il ne pourrait donc pas être attribué. Place d'abord le rôle de Shiveron plus haut.",
+            "too_many_rewards": "Un serveur peut avoir au maximum ${max} rôles de récompense.",
+            "reward_saved": "Les membres atteignant le niveau ${level} recevront ${role}. Les membres existants sont mis à jour à leur prochain niveau.",
+            "remove_prompt": "Choisis la récompense à retirer",
+            "remove_option": "Niveau ${level} : ${role}",
+            "reward_removed": "La récompense du niveau ${level} a été retirée. Les membres gardent les rôles déjà obtenus."
         }
     }
 }
