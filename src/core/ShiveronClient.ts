@@ -10,12 +10,13 @@ import { GuildSettingsService } from '../services/GuildSettingsService.js';
 import { VoiceService } from '../services/VoiceService.js';
 import { InfractionService } from '../services/InfractionService.js';
 import { getConfig } from '../utils/config.js';
-import { BOT_PRESENCE_TEXT, INFRACTION_EXPIRY_CHECK_INTERVAL_MS } from '../utils/constants.js';
+import { BOT_PRESENCE_TEXT, INFRACTION_EXPIRY_CHECK_INTERVAL_MS, LEVELING_VOICE_TICK_MS } from '../utils/constants.js';
 import { CollectorManager } from '../events/voice/CollectorManager.js';
 import { I18N, type Translator } from './I18N.js';
 import { UserLanguageService } from '../services/UserLanguageService.js';
 import { LibreTranslateService } from '../services/LibreTranslateService.js';
 import { ActivityLogService } from '../services/ActivityLogService.js';
+import { LevelingService } from '../services/LevelingService.js';
 
 /** The main Discord bot client. Extends discord.js Client with command/event loading, service access, and i18n support. */
 export class ShiveronClient extends Client {
@@ -31,6 +32,7 @@ export class ShiveronClient extends Client {
 	public i18n: I18N;
 	public libreTranslate: LibreTranslateService;
 	public readonly activityLogService: ActivityLogService;
+	public readonly levelingService: LevelingService;
 
 	/** Initializes the Discord client with required gateway intents and sets up all services and managers. */
 	public constructor() {
@@ -59,6 +61,7 @@ export class ShiveronClient extends Client {
 		this.voiceService = new VoiceService(this.db.pool, this.logger);
 		this.i18n = new I18N();
 		this.activityLogService = new ActivityLogService(this.guildSettingsService, this.i18n, this.logger);
+		this.levelingService = new LevelingService(this.db.pool, this.guildSettingsService, this.i18n, this.logger);
 		this.libreTranslate = new LibreTranslateService(this.logger);
 	}
 
@@ -87,7 +90,7 @@ export class ShiveronClient extends Client {
 	}
 
 	/**
-	 * Boots the bot: connects to the database, loads locales, registers commands and events, logs in to Discord, starts the infraction expiry check interval, and sets the bot's presence.
+	 * Boots the bot: connects to the database, loads locales, registers commands and events, logs in to Discord, starts the infraction expiry and voice XP intervals, and sets the bot's presence.
 	 */
 	public async start(): Promise<void> {
 		await this.db.connect();
@@ -100,6 +103,7 @@ export class ShiveronClient extends Client {
 			async () => this.infractionService.checkExpiredInfractions(this),
 			INFRACTION_EXPIRY_CHECK_INTERVAL_MS,
 		);
+		setInterval(async () => this.levelingService.tickVoice(this.guilds.cache.values()), LEVELING_VOICE_TICK_MS);
 		this.user?.setPresence({
 			activities: [
 				{
