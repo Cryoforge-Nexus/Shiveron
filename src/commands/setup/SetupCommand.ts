@@ -21,6 +21,10 @@ import {
 	ChannelSelectMenuInteraction,
 	MentionableSelectMenuBuilder,
 	MentionableSelectMenuInteraction,
+	RoleSelectMenuBuilder,
+	ModalBuilder,
+	TextInputBuilder,
+	TextInputStyle,
 	MessageComponentInteraction,
 	type Interaction,
 } from 'discord.js';
@@ -32,8 +36,11 @@ import { awaitAuthorizedComponentInteraction, awaitAuthorizedMessage } from '../
 import {
 	ACTIVITY_LOG_CHANNEL_SETTINGS,
 	INTERACTION_TIMEOUT_MS,
+	LEVELING_MAX_REWARDS,
+	LEVELING_MAX_REWARD_LEVEL,
 	type ActivityLogCategory,
 } from '../../utils/constants.js';
+import type { LevelRewardRow } from '../../models/LevelReward.js';
 
 const activityLogCategories = Object.keys(ACTIVITY_LOG_CHANNEL_SETTINGS) as ActivityLogCategory[];
 
@@ -174,10 +181,20 @@ export default class SetupCommand extends BaseCommand {
 			currentConfigText.value += t('command.setup.embed.fields.current_config.disabled');
 		}
 
-		setupEmbed.addFields(currentConfigText, {
-			name: t('activity_log.setup.title'),
-			value: this.formatActivityLogRoutes(guildSettings, t),
-		});
+		setupEmbed.addFields(
+			currentConfigText,
+			{
+				name: t('leveling.setup.title'),
+				value: t('leveling.setup.summary', {
+					state: t(guildSettings.levelingEnabled ? 'leveling.setup.enabled' : 'leveling.setup.disabled'),
+					rewards: (await client.levelingService.getRewards(interaction.guildId)).length,
+				}),
+			},
+			{
+				name: t('activity_log.setup.title'),
+				value: this.formatActivityLogRoutes(guildSettings, t),
+			},
+		);
 
 		const setupSelect = new StringSelectMenuBuilder()
 			.setCustomId('setup')
@@ -209,6 +226,10 @@ export default class SetupCommand extends BaseCommand {
 					.setLabel(t('command.setup.select_menu.boost_message.label'))
 					.setDescription(t('command.setup.select_menu.boost_message.description'))
 					.setValue('boost_message'),
+				new StringSelectMenuOptionBuilder()
+					.setLabel(t('leveling.setup.title'))
+					.setDescription(t('leveling.setup.description'))
+					.setValue('leveling'),
 				new StringSelectMenuOptionBuilder()
 					.setLabel(t('activity_log.setup.title'))
 					.setDescription(t('activity_log.setup.description'))
@@ -264,7 +285,9 @@ export default class SetupCommand extends BaseCommand {
 				return;
 			}
 			setupCollector.stop('refresh');
-			await interaction.deferReply(selected === 'activity_logs' ? { flags: MessageFlags.Ephemeral } : {});
+			await interaction.deferReply(
+				selected === 'activity_logs' || selected === 'leveling' ? { flags: MessageFlags.Ephemeral } : {},
+			);
 
 			switch (selected) {
 				case 'departure':
@@ -287,6 +310,9 @@ export default class SetupCommand extends BaseCommand {
 					break;
 				case 'activity_logs':
 					await this.processActivityLogSetup(client, interaction, t);
+					break;
+				case 'leveling':
+					await this.processLevelingSetup(client, interaction, t);
 					break;
 			}
 
@@ -436,6 +462,362 @@ export default class SetupCommand extends BaseCommand {
 			client.logger.warn(`Could not configure activity logging in guild ${interaction.guildId}.`);
 			await interaction.editReply({ content: t('error.command_failed'), components: [] }).catch(() => undefined);
 		}
+	}
+
+	/**
+	 * Describes the leveling configuration in the administrator's language.
+	 * @param settings - Current guild settings.
+	 * @param rewards - The server's reward roles, lowest level first.
+	 * @param t - Translator bound to the administrator's language.
+	 * @returns The multi-line status shown above the leveling actions.
+	 */
+	private formatLevelingStatus(settings: GuildSettings, rewards: readonly LevelRewardRow[], t: Translator): string {
+		const announcements =
+			settings.levelUpMode === 'channel' && settings.levelUpChannelId
+				? t('leveling.setup.announcements.channel', { channel: `<#${settings.levelUpChannelId}>` })
+				: t(`leveling.setup.announcements.${settings.levelUpMode === 'off' ? 'off' : 'active'}`);
+		return t('leveling.setup.status', {
+			state: t(settings.levelingEnabled ? 'leveling.setup.enabled' : 'leveling.setup.disabled'),
+			announcements,
+			stacking: t(
+				settings.levelRewardsStack ? 'leveling.setup.stacking.stack' : 'leveling.setup.stacking.replace',
+			),
+			rewards: rewards.length
+				? rewards
+						.map(({ level, roleId }) => t('leveling.setup.reward_line', { level, role: `<@&${roleId}>` }))
+						.join('\n')
+				: t('leveling.setup.rewards_none'),
+		});
+	}
+
+	/**
+	 * Shows the leveling configuration and applies one change chosen by the administrator: switching leveling or reward stacking, choosing where announcements go, or adding or removing a reward role.
+	 * @param client - Bot client providing settings and the leveling service.
+	 * @param interaction - Administrator's selection from the main setup panel.
+	 * @param t - Translator bound to the administrator's language.
+	 */
+	private async processLevelingSetup(
+		client: ShiveronClient,
+		interaction: StringSelectMenuInteraction<'cached'>,
+		t: Translator,
+	): Promise<void> {
+		if (!interaction.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+			await interaction.editReply({ content: t('error.command_failed') });
+			return;
+		}
+		try {
+			const settings = await client.guildSettingsService.createOrGetGuildSettings(interaction.guildId);
+			const rewards = await client.levelingService.getRewards(interaction.guildId);
+			const actions = [
+				['toggle', settings.levelingEnabled ? 'disable' : 'enable'],
+				['announcements', 'announcements'],
+				['stacking', settings.levelRewardsStack ? 'replace' : 'stack'],
+				['add_reward', 'add_reward'],
+				...(rewards.length ? [['remove_reward', 'remove_reward']] : []),
+			] as const;
+			const menu = new StringSelectMenuBuilder()
+				.setCustomId('leveling_action')
+				.setPlaceholder(t('leveling.setup.action_prompt'))
+				.addOptions(actions.map(([value, label]) => ({ label: t(`leveling.setup.action.${label}`), value })));
+			const panel = await interaction.editReply({
+				content: this.formatLevelingStatus(settings, rewards, t),
+				components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+			});
+			const selection = await panel
+				.awaitMessageComponent({
+					componentType: ComponentType.StringSelect,
+					time: INTERACTION_TIMEOUT_MS,
+					filter: (component) =>
+						component.user.id === interaction.user.id && component.customId === menu.data.custom_id,
+				})
+				.catch(() => null);
+			const action = selection?.values[0];
+			if (!selection || !action) {
+				await interaction.editReply({ components: [] });
+				return;
+			}
+			if (!selection.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+				await selection.deferUpdate();
+				await interaction.editReply({ content: t('error.command_failed'), components: [] });
+				return;
+			}
+
+			if (action === 'add_reward') {
+				await this.addLevelReward(client, interaction, selection, rewards, t);
+				return;
+			}
+			await selection.deferUpdate();
+			if (action === 'toggle' || action === 'stacking') {
+				const patch =
+					action === 'toggle'
+						? { levelingEnabled: !settings.levelingEnabled }
+						: { levelRewardsStack: !settings.levelRewardsStack };
+				await this.saveLevelingSettings(client, interaction, patch, t);
+			} else if (action === 'announcements') {
+				await this.configureLevelUpAnnouncements(client, interaction, t);
+			} else if (action === 'remove_reward') {
+				await this.removeLevelReward(client, interaction, rewards, t);
+			}
+		} catch (error) {
+			client.logger.warn(`Could not configure leveling in guild ${interaction.guildId}: ${error}`);
+			await interaction.editReply({ content: t('error.command_failed'), components: [] }).catch(() => undefined);
+		}
+	}
+
+	/**
+	 * Writes leveling settings and confirms with the resulting configuration.
+	 * @param client - Bot client providing settings and the leveling service.
+	 * @param interaction - Administrator's selection from the main setup panel.
+	 * @param patch - The settings to change.
+	 * @param t - Translator bound to the administrator's language.
+	 */
+	private async saveLevelingSettings(
+		client: ShiveronClient,
+		interaction: StringSelectMenuInteraction<'cached'>,
+		patch: Partial<
+			Pick<GuildSettings, 'levelingEnabled' | 'levelRewardsStack' | 'levelUpMode' | 'levelUpChannelId'>
+		>,
+		t: Translator,
+	): Promise<void> {
+		const updated = await client.guildSettingsService.updateGuildSettings({
+			guildId: interaction.guildId,
+			...patch,
+		});
+		if (!updated) {
+			await interaction.editReply({ content: t('error.command_failed'), components: [] });
+			return;
+		}
+		const rewards = await client.levelingService.getRewards(interaction.guildId);
+		await interaction.editReply({
+			content: `${t('leveling.setup.saved')}\n${this.formatLevelingStatus(updated, rewards, t)}`,
+			components: [],
+		});
+	}
+
+	/**
+	 * Lets the administrator send level-up announcements to a chosen channel, to the channel where the member was active, or nowhere.
+	 * @param client - Bot client providing settings and the leveling service.
+	 * @param interaction - Administrator's selection from the main setup panel.
+	 * @param t - Translator bound to the administrator's language.
+	 */
+	private async configureLevelUpAnnouncements(
+		client: ShiveronClient,
+		interaction: StringSelectMenuInteraction<'cached'>,
+		t: Translator,
+	): Promise<void> {
+		const channelMenu = new ChannelSelectMenuBuilder()
+			.setCustomId('leveling_announcement_channel')
+			.setPlaceholder(t('leveling.setup.channel_prompt'))
+			.addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement);
+		const activeId = 'leveling_announcement_active';
+		const activeButton = new ButtonBuilder()
+			.setCustomId(activeId)
+			.setLabel(t('leveling.setup.button.active'))
+			.setStyle(ButtonStyle.Primary);
+		const offButton = new ButtonBuilder()
+			.setCustomId('leveling_announcement_off')
+			.setLabel(t('command.setup.button.off'))
+			.setStyle(ButtonStyle.Danger);
+		const panel = await interaction.editReply({
+			content: t('leveling.setup.announcement_prompt'),
+			components: [
+				new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(channelMenu),
+				new ActionRowBuilder<ButtonBuilder>().addComponents(activeButton, offButton),
+			],
+		});
+		const choice = await panel
+			.awaitMessageComponent({
+				time: INTERACTION_TIMEOUT_MS,
+				filter: (component) => component.user.id === interaction.user.id,
+			})
+			.catch(() => null);
+		if (!choice) {
+			await interaction.editReply({ components: [] });
+			return;
+		}
+		await choice.deferUpdate();
+		if (!choice.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+			await interaction.editReply({ content: t('error.command_failed'), components: [] });
+			return;
+		}
+		if (choice.isChannelSelectMenu()) {
+			const channel = choice.values[0] ? interaction.guild.channels.cache.get(choice.values[0]) : undefined;
+			const me = interaction.guild.members.me;
+			const sendable = Boolean(
+				channel &&
+				me &&
+				channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]),
+			);
+			if (!channel || !sendable) {
+				await interaction.editReply({ content: t('leveling.setup.invalid_channel'), components: [] });
+				return;
+			}
+			await this.saveLevelingSettings(
+				client,
+				interaction,
+				{ levelUpMode: 'channel', levelUpChannelId: channel.id },
+				t,
+			);
+			return;
+		}
+		const mode = choice.customId === activeId ? 'active' : 'off';
+		await this.saveLevelingSettings(client, interaction, { levelUpMode: mode, levelUpChannelId: null }, t);
+	}
+
+	/**
+	 * Asks for a role, then for the level that grants it, and stores the reward. The role must be assignable by the bot, so a reward that could never be granted is refused up front.
+	 * @param client - Bot client providing settings and the leveling service.
+	 * @param interaction - Administrator's selection from the main setup panel.
+	 * @param action - The component interaction that chose to add a reward; the role prompt replaces its message.
+	 * @param rewards - The rewards that exist before this one.
+	 * @param t - Translator bound to the administrator's language.
+	 */
+	private async addLevelReward(
+		client: ShiveronClient,
+		interaction: StringSelectMenuInteraction<'cached'>,
+		action: MessageComponentInteraction,
+		rewards: readonly LevelRewardRow[],
+		t: Translator,
+	): Promise<void> {
+		const roleMenu = new RoleSelectMenuBuilder()
+			.setCustomId('leveling_reward_role')
+			.setPlaceholder(t('leveling.setup.role_prompt'));
+		await action.update({
+			content: t('leveling.setup.reward_role_prompt'),
+			components: [new ActionRowBuilder<RoleSelectMenuBuilder>().addComponents(roleMenu)],
+		});
+		const roleChoice = await interaction
+			.fetchReply()
+			.then((reply) =>
+				reply.awaitMessageComponent({
+					componentType: ComponentType.RoleSelect,
+					time: INTERACTION_TIMEOUT_MS,
+					filter: (component) =>
+						component.user.id === interaction.user.id && component.customId === roleMenu.data.custom_id,
+				}),
+			)
+			.catch(() => null);
+		const roleId = roleChoice?.values[0];
+		if (!roleChoice || !roleId) {
+			await interaction.editReply({ components: [] });
+			return;
+		}
+
+		const levelInput = new TextInputBuilder()
+			.setCustomId('level')
+			.setLabel(t('leveling.setup.level_label', { max: LEVELING_MAX_REWARD_LEVEL }))
+			.setStyle(TextInputStyle.Short)
+			.setRequired(true);
+		const modal = new ModalBuilder()
+			.setCustomId('leveling_reward_level')
+			.setTitle(t('leveling.setup.level_title'))
+			.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(levelInput));
+		await roleChoice.showModal(modal);
+		const submitted = await roleChoice
+			.awaitModalSubmit({
+				time: INTERACTION_TIMEOUT_MS,
+				filter: (submission) =>
+					submission.user.id === interaction.user.id && submission.customId === modal.data.custom_id,
+			})
+			.catch(() => null);
+		if (!submitted) {
+			await interaction.editReply({ components: [] });
+			return;
+		}
+		await submitted.deferUpdate();
+		if (!submitted.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+			await interaction.editReply({ content: t('error.command_failed'), components: [] });
+			return;
+		}
+
+		const text = submitted.fields.getTextInputValue('level').trim();
+		const level = Number(text);
+		if (!/^\d+$/.test(text) || level < 1 || level > LEVELING_MAX_REWARD_LEVEL) {
+			await interaction.editReply({
+				content: t('leveling.setup.invalid_level', { max: LEVELING_MAX_REWARD_LEVEL }),
+				components: [],
+			});
+			return;
+		}
+		const role = interaction.guild.roles.cache.get(roleId);
+		const me = interaction.guild.members.me;
+		if (!role || role.managed || role.id === interaction.guildId) {
+			await interaction.editReply({ content: t('leveling.setup.invalid_role'), components: [] });
+			return;
+		}
+		if (!me || role.comparePositionTo(me.roles.highest) >= 0) {
+			await interaction.editReply({
+				content: t('leveling.setup.role_too_high', { role: role.toString() }),
+				components: [],
+			});
+			return;
+		}
+		if (rewards.length >= LEVELING_MAX_REWARDS && !rewards.some((reward) => reward.level === level)) {
+			await interaction.editReply({
+				content: t('leveling.setup.too_many_rewards', { max: LEVELING_MAX_REWARDS }),
+				components: [],
+			});
+			return;
+		}
+		await client.levelingService.setReward(interaction.guildId, level, role.id);
+		await interaction.editReply({
+			content: t('leveling.setup.reward_saved', { level, role: role.toString() }),
+			components: [],
+		});
+	}
+
+	/**
+	 * Lists the configured rewards and removes the one the administrator picks. Members keep roles they already hold.
+	 * @param client - Bot client providing the leveling service.
+	 * @param interaction - Administrator's selection from the main setup panel.
+	 * @param rewards - The configured rewards, at most one select menu's worth.
+	 * @param t - Translator bound to the administrator's language.
+	 */
+	private async removeLevelReward(
+		client: ShiveronClient,
+		interaction: StringSelectMenuInteraction<'cached'>,
+		rewards: readonly LevelRewardRow[],
+		t: Translator,
+	): Promise<void> {
+		const menu = new StringSelectMenuBuilder()
+			.setCustomId('leveling_reward_remove')
+			.setPlaceholder(t('leveling.setup.remove_prompt'))
+			.addOptions(
+				rewards.slice(0, LEVELING_MAX_REWARDS).map(({ level, roleId }) => ({
+					label: t('leveling.setup.remove_option', {
+						level,
+						role: interaction.guild.roles.cache.get(roleId)?.name ?? roleId,
+					}),
+					value: String(level),
+				})),
+			);
+		const panel = await interaction.editReply({
+			content: t('leveling.setup.remove_prompt'),
+			components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+		});
+		const choice = await panel
+			.awaitMessageComponent({
+				componentType: ComponentType.StringSelect,
+				time: INTERACTION_TIMEOUT_MS,
+				filter: (component) =>
+					component.user.id === interaction.user.id && component.customId === menu.data.custom_id,
+			})
+			.catch(() => null);
+		const level = Number(choice?.values[0]);
+		if (!choice || !Number.isInteger(level)) {
+			await interaction.editReply({ components: [] });
+			return;
+		}
+		await choice.deferUpdate();
+		if (!choice.memberPermissions.has(PermissionFlagsBits.Administrator)) {
+			await interaction.editReply({ content: t('error.command_failed'), components: [] });
+			return;
+		}
+		const removed = await client.levelingService.removeReward(interaction.guildId, level);
+		await interaction.editReply({
+			content: t(removed ? 'leveling.setup.reward_removed' : 'error.command_failed', { level }),
+			components: [],
+		});
 	}
 
 	/**
