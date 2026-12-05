@@ -705,7 +705,7 @@ export default class SetupCommand extends BaseCommand {
 
 		const levelInput = new TextInputBuilder()
 			.setCustomId('level')
-			.setLabel(t('leveling.setup.level_label', { max: LEVELING_MAX_REWARD_LEVEL }))
+			.setLabel(t('leveling.setup.level_label'))
 			.setStyle(TextInputStyle.Short)
 			.setRequired(true);
 		const modal = new ModalBuilder()
@@ -734,7 +734,7 @@ export default class SetupCommand extends BaseCommand {
 		const level = Number(text);
 		if (!/^\d+$/.test(text) || level < 1 || level > LEVELING_MAX_REWARD_LEVEL) {
 			await interaction.editReply({
-				content: t('leveling.setup.invalid_level', { max: LEVELING_MAX_REWARD_LEVEL }),
+				content: t('leveling.setup.invalid_level'),
 				components: [],
 			});
 			return;

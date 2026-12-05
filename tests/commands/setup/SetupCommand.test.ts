@@ -288,12 +288,17 @@ test('a reward is stored from a role and a level typed in the modal', async () =
 	assert.match(String(replies.at(-1)?.content), /leveling\.setup\.reward_saved/);
 });
 
-test('a level outside the allowed range is refused', async () => {
-	for (const levelText of ['0', '101', '3.5', 'abc', '']) {
+test('a level that is not a positive whole number within the column range is refused', async () => {
+	for (const levelText of ['0', '2147483648', '3.5', 'abc', '']) {
 		const { storedRewards, replies } = await setupLeveling({ action: 'add_reward', levelText });
 		assert.deepEqual(storedRewards, [], levelText);
 		assert.match(String(replies.at(-1)?.content), /leveling\.setup\.invalid_level/);
 	}
+});
+
+test('a reward can be set at any level, not only the first hundred', async () => {
+	const { storedRewards } = await setupLeveling({ action: 'add_reward', levelText: '250' });
+	assert.deepEqual(storedRewards, [['guild', 250, 'reward-role']]);
 });
 
 test('a role the bot cannot assign is refused', async () => {

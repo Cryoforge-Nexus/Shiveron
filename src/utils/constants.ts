@@ -147,8 +147,8 @@ export const LEVELING_VOICE_MUTED_XP_PER_TICK = 3;
 // A voice channel needs this many non-bot members for any of them to earn XP.
 export const LEVELING_VOICE_MIN_HUMANS = 2;
 
-// Highest level an administrator can attach a reward role to, and the most rewards one server can hold (a select menu lists at most 25 options).
-export const LEVELING_MAX_REWARD_LEVEL = 100;
+// Highest level a reward can be attached to, the largest value of the `level` integer column, and the most rewards one server can hold (a select menu lists at most 25 options).
+export const LEVELING_MAX_REWARD_LEVEL = 2_147_483_647;
 export const LEVELING_MAX_REWARDS = 25;
 
 export const LEVELING_LEADERBOARD_PAGE_SIZE = 10;
