@@ -3,7 +3,7 @@ import { BaseEvent } from '../core/BaseEvent.js';
 import { ShiveronClient } from '../core/ShiveronClient.js';
 import { interpolate } from '../utils/formatters.js';
 
-/** Fires when a new member joins a guild. Sends the configured welcome message and prompts new members for a language. */
+/** Fires when a new member joins a guild. Sends the configured welcome message, prompts new members for a language and restores level reward roles. */
 export default class GuildMemberAddEvent extends BaseEvent<'guildMemberAdd'> {
 	public readonly name = 'guildMemberAdd';
 	public once = false;
@@ -14,6 +14,14 @@ export default class GuildMemberAddEvent extends BaseEvent<'guildMemberAdd'> {
 	 * @param member - The GuildMember who just joined.
 	 */
 	public async execute(client: ShiveronClient, member: GuildMember): Promise<void> {
+		void client.activityLogService.publish(
+			member.guild,
+			'members',
+			'member_join',
+			(t) => t('activity_log.detail.user', { user: member.id }),
+			{ author: member },
+		);
+		void client.levelingService.restoreRewards(member);
 		try {
 			const currentGuild = await client.guildSettingsService.createOrGetGuildSettings(member.guild.id);
 

@@ -72,17 +72,9 @@ export async function handleVoiceChannelLeave(
 
 	if (oldState.channel.members.size == 0) {
 		try {
-			await deleteTempChannel(
-				client,
-				oldState.guild.id,
-				oldState.guild.channels,
-				oldState.member.id,
-				oldState.channel,
-				triggerChannelId,
-			);
-			client.logger.debug(
-				`Deleted a temporary voice channel ${oldState.channel.id} in guild ${oldState.guild.id}`,
-			);
+			const deleted = await oldState.channel.delete();
+			await handleDeletedTempVoiceChannel(client, deleted.guild, deleted.id);
+			client.logger.debug(`Deleted a temporary voice channel ${deleted.id} in guild ${deleted.guild.id}`);
 		} catch (error) {
 			client.logger.error('An error occured while deleting a temporary voice channel');
 			throw error;
@@ -154,6 +146,14 @@ async function createTempChannel(client: ShiveronClient, newState: VoiceState, g
 		),
 	});
 
+	void client.activityLogService.publish(
+		newState.guild,
+		'voice',
+		'temp_voice_create',
+		(translate) => translate('activity_log.detail.temp_voice', { user: member.id, channel: newChannel.id }),
+		{ author: member },
+	);
+
 	newState.channel?.permissionOverwrites.create(member, {
 		Connect: false,
 	});
@@ -190,25 +190,32 @@ async function createTempChannel(client: ShiveronClient, newState: VoiceState, g
 }
 
 /**
- * Deletes the Discord voice channel and cleans up the associated database state.
- * @param client - The bot client instance.
- * @param guildId - The Discord guild ID.
- * @param channels - The guild's channel manager, used to remove the owner's permission override from the trigger channel.
- * @param ownerId - The Discord user ID of the channel owner.
- * @param tempChannel - The VoiceChannel to delete.
- * @param triggerChannelId - The ID of the trigger channel, used to remove the owner's Connect deny override.
+ * Clears the deleted temporary channel's state and publishes a single lifecycle record.
+ * @param client - Bot client providing settings, voice records and activity log delivery.
+ * @param guild - Guild where the channel was deleted.
+ * @param channelId - Deleted voice channel ID.
  */
-async function deleteTempChannel(
+export async function handleDeletedTempVoiceChannel(
 	client: ShiveronClient,
-	guildId: string,
-	channels: GuildChannelManager,
-	ownerId: string,
-	tempChannel: VoiceChannel,
-	triggerChannelId: string,
+	guild: Guild,
+	channelId: string,
 ): Promise<void> {
-	tempChannel.delete();
+	const ownerId = await client.voiceService.clearDeletedTempChannel(guild.id, channelId);
+	if (!ownerId) return;
 
-	await cleanupTempChannel(client, guildId, ownerId, channels, triggerChannelId);
+	void client.activityLogService.publish(
+		guild,
+		'voice',
+		'temp_voice_delete',
+		(t) => t('activity_log.detail.temp_voice', { user: ownerId, channel: channelId }),
+		{ author: guild.members.cache.get(ownerId) ?? null },
+	);
+
+	const settings = await client.guildSettingsService.getGuildSettingsById(guild.id);
+	const triggerChannel = settings?.tempChannelId ? guild.channels.cache.get(settings.tempChannelId) : null;
+	if (triggerChannel instanceof VoiceChannel) {
+		await triggerChannel.permissionOverwrites.delete(ownerId);
+	}
 }
 
 /**
@@ -290,6 +297,18 @@ async function changeTempChannelOwner(
 
 	channel.send({ content: t('temp_voice.owner_change', { user: newOwner }) });
 
+	void client.activityLogService.publish(
+		guild,
+		'voice',
+		'temp_voice_transfer',
+		(translate) =>
+			translate('activity_log.detail.temp_voice_transfer', {
+				from: oldOwnerId,
+				to: newOwnerId,
+				channel: channel.id,
+			}),
+		{ author: newOwner },
+	);
 	return newOwnerId;
 }
 
@@ -308,7 +327,7 @@ async function cleanupTempChannel(
 	channels: GuildChannelManager,
 	triggerChannelId: string,
 ): Promise<void> {
-	client.voiceService.updateTempVoice({
+	await client.voiceService.updateTempVoice({
 		guildId,
 		ownerId,
 		channelId: null,

@@ -14,6 +14,8 @@ import { INTERACTION_TIMEOUT_MS } from '../../utils/constants.js';
 import { ModerationAction, validateTarget } from '../../utils/discord/moderation.js';
 
 export default class InfractionCommand extends BaseCommand {
+	public override readonly logModerationUsage = true;
+
 	public data = new SlashCommandBuilder()
 		.setName('infraction')
 		.setDescription('Manage infractions')

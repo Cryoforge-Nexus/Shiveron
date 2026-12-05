@@ -6,12 +6,13 @@ import {
 	PermissionFlagsBits,
 	MessageFlags,
 	type GuildTextBasedChannel,
-	Message,
 } from 'discord.js';
 import { BaseCommand } from '../../core/BaseCommand.js';
 import { ShiveronClient } from '../../core/ShiveronClient.js';
 
 export default class PurgeCommand extends BaseCommand {
+	public override readonly logModerationUsage = true;
+
 	public data = new SlashCommandBuilder()
 		.setName('purge')
 		.setDescription('Removes a number of messages from a channel')
@@ -53,23 +54,27 @@ export default class PurgeCommand extends BaseCommand {
 
 	/**
 	 * Deletes the specified number of messages from a channel, handling both bulk-deletable and older messages.
-	 * @param _client - The bot client instance (unused in this command).
+	 * @param client - Bot client providing activity log delivery.
 	 * @param interaction - The slash command interaction, used to read options and send replies.
 	 * @param t - Translation function for localized replies.
 	 */
 	public async execute(
-		_client: ShiveronClient,
+		client: ShiveronClient,
 		interaction: ChatInputCommandInteraction,
 		t: (path: string, vars?: Record<string, any>) => string,
 	): Promise<void> {
+		if (!interaction.inCachedGuild()) {
+			await interaction.reply({ content: t('error.command_failed'), flags: MessageFlags.Ephemeral });
+			return;
+		}
 		await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
 		const messageAmount = interaction.options.getInteger('amount');
 		const channel = (interaction.options.getChannel('channel') as GuildTextBasedChannel) || interaction.channel;
 		const targetUser = interaction.options.getUser('user');
 
-		if (!messageAmount || messageAmount < 1) {
-			interaction.editReply({ content: t('command.purge.error_invalid_count') });
+		if (!channel || !messageAmount || messageAmount < 1) {
+			await interaction.editReply({ content: t('command.purge.error_invalid_count') });
 			return;
 		}
 
@@ -83,14 +88,31 @@ export default class PurgeCommand extends BaseCommand {
 			(message) => message.bulkDeletable,
 		);
 
-		for (const message of notBulkDeletableMessages) {
-			if (message instanceof Message) {
-				message.delete();
+		let deleted = 0;
+		try {
+			deleted = (await channel.bulkDelete(bulkDeletableMessages)).size;
+			for (const message of notBulkDeletableMessages.values()) {
+				await message.delete();
+				deleted++;
+			}
+		} finally {
+			if (deleted) {
+				void client.activityLogService.publish(
+					interaction.guild,
+					'moderation',
+					'purge',
+					(translate) =>
+						translate('activity_log.detail.purge', {
+							moderator: interaction.user.id,
+							channel: channel.id,
+							count: deleted,
+						}),
+					{ author: interaction.member },
+				);
 			}
 		}
-		channel.bulkDelete(bulkDeletableMessages);
 
 		const successKey = targetUser ? 'command.purge.success_user' : 'command.purge.success';
-		interaction.editReply({ content: t(successKey, { amount: filteredMessages.size, channel, user: targetUser }) });
+		await interaction.editReply({ content: t(successKey, { amount: deleted, channel, user: targetUser }) });
 	}
 }

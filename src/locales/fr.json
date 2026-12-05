@@ -153,6 +153,25 @@
         },
         "ping": {
             "success": "🏓 Pong ! La latence est de ${latency}ms."
+        },
+        "rank": {
+            "bot": "Les bots ne gagnent pas d'XP.",
+            "level": "**Niveau ${level}** · Rang n°${rank}",
+            "progress": "${bar} ${current} / ${required} XP",
+            "chat": "Discussion",
+            "voice": "Vocal",
+            "total": "Total",
+            "chat_value": "${xp} XP\n≈ ${time} de discussion",
+            "voice_value": "${xp} XP\n${time} en vocal",
+            "total_value": "${xp} XP"
+        },
+        "leaderboard": {
+            "title": {
+                "chat": "Classement discussion",
+                "voice": "Classement vocal"
+            },
+            "empty": "Personne n'a encore gagné d'XP de ce type.",
+            "entry": "**${position}.** ${user} · niveau ${level} · ${xp} XP"
         }
     },
     "temp_voice": {
@@ -270,7 +289,12 @@
         "dm_fallback": "${user} Je n'ai pas pu t'envoyer de message privé, la voici donc. Ce message disparaît dans ${seconds} s."
     },
     "error": {
-        "moderation": {"self":"Tu ne peux pas te modérer toi-même.","administrator":"Je ne peux pas modérer un administrateur.","hierarchy":"Ton rôle le plus élevé doit être au-dessus de celui du membre ciblé.","member_not_found":"Je ne trouve pas le membre indiqué."},
+        "moderation": {
+            "self": "Tu ne peux pas te modérer toi-même.",
+            "administrator": "Je ne peux pas modérer un administrateur.",
+            "hierarchy": "Ton rôle le plus élevé doit être au-dessus de celui du membre ciblé.",
+            "member_not_found": "Je ne trouve pas le membre indiqué."
+        },
         "command_failed": "Une erreur est survenue lors de l'exécution de cette commande !",
         "invalid_time_format": "Format invalide. Utilisez un entier suivi de : min, h, d, m, ou y."
     },
@@ -281,5 +305,204 @@
         "channel_selection": "Choisissez un salon",
         "user_selection": "Sélectionnez des utilisateurs",
         "mentionable_selection": "Sélectionnez des utilisateurs ou des rôles"
+    },
+    "activity_log": {
+        "category": {
+            "messages": "Messages",
+            "voice": "Vocal",
+            "members": "Membres",
+            "roles": "Rôles",
+            "moderation": "Modération",
+            "server": "Serveur et salons",
+            "leveling": "Niveaux"
+        },
+        "setup": {
+            "title": "Journal d’activité",
+            "description": "Choisissez où journaliser chaque type d’activité.",
+            "category_prompt": "Choisissez une ou plusieurs catégories",
+            "destination_prompt": "Choisissez un salon textuel",
+            "status": "**${category}** · ${destination}",
+            "disabled": "Désactivé",
+            "configure": "Choisissez un salon commun pour **${categories}** ou désactivez la sélection.",
+            "configure_messages": "Choisissez un salon réservé à l’équipe pour **${categories}** ou désactivez la sélection. Le journal des messages peut contenir des textes supprimés et modifiés.",
+            "invalid_channel": "Choisissez un salon textuel que Shiveron peut voir et où il peut envoyer des messages et intégrer des liens.",
+            "invalid_message_channel": "Choisissez un salon textuel réservé à l’équipe et masqué à @everyone, que Shiveron peut voir et où il peut envoyer des messages et intégrer des liens.",
+            "saved": "**${categories}** · ${destination}"
+        },
+        "event": {
+            "message_delete": "Message supprimé",
+            "message_delete_bulk": "Messages supprimés en masse",
+            "message_edit": "Message modifié",
+            "voice_join": "Connexion vocale",
+            "voice_leave": "Déconnexion vocale",
+            "voice_move": "Changement de salon vocal",
+            "temp_voice_create": "Salon vocal temporaire créé par Shiveron",
+            "temp_voice_delete": "Salon vocal temporaire supprimé",
+            "temp_voice_transfer": "Propriété du salon vocal temporaire transférée par Shiveron",
+            "member_join": "Un membre a rejoint le serveur",
+            "member_leave": "Départ d’un membre",
+            "member_update": "Membre modifié",
+            "role_create": "Rôle créé",
+            "role_delete": "Rôle supprimé",
+            "role_update": "Rôle modifié",
+            "channel_create": "Salon créé",
+            "channel_delete": "Salon supprimé",
+            "channel_update": "Salon modifié",
+            "guild_update": "Serveur modifié",
+            "member_ban": "Bannissement ajouté",
+            "member_unban": "Bannissement levé",
+            "ban": "Membre banni par Shiveron",
+            "kick": "Membre expulsé par Shiveron",
+            "warn": "Membre averti par Shiveron",
+            "auto_ban": "Membre banni après avoir atteint la limite d’avertissements",
+            "purge": "Messages nettoyés par Shiveron",
+            "level_up": "Niveau atteint",
+            "nickname_change": "Surnom modifié",
+            "member_roles_added": "Rôles attribués au membre",
+            "member_roles_removed": "Rôles retirés au membre",
+            "member_kick": "Membre expulsé",
+            "member_timeout": "Exclusion temporaire appliquée",
+            "member_timeout_removed": "Exclusion temporaire levée",
+            "moderation_command": "Commande de modération utilisée",
+            "voice_state": "État vocal modifié",
+            "voice_moderator_move": "Des membres ont été déplacés par la modération",
+            "thread_create": "Fil créé",
+            "thread_update": "Fil modifié",
+            "thread_delete": "Fil supprimé",
+            "invite_create": "Invitation créée",
+            "invite_update": "Invitation modifiée",
+            "invite_delete": "Invitation supprimée"
+        },
+        "detail": {
+            "message": "Salon <#${channel}> · Message `${message}`\nAuteur ${author}",
+            "bulk": "Salon <#${channel}> · ${count} messages supprimés\n${messages}",
+            "content": "**Texte**\n${value}",
+            "before": "**Avant**\n${value}",
+            "after": "**Après**\n${value}",
+            "unavailable": "Indisponible",
+            "no_text": "Aucun texte",
+            "none": "Aucun",
+            "level_up": "Le membre <@${user}> a atteint le niveau **${level}**",
+            "level_rewards": "Récompenses · ${roles}",
+            "user": "Membre <@${user}> · `${user}`",
+            "role": "Rôle `${role}`\n${name}",
+            "channel": "Salon `${channel}`\n${name}",
+            "changed": "Paramètres modifiés · ${fields}",
+            "roles_added": "Rôles ajoutés · ${roles}",
+            "roles_removed": "Rôles retirés · ${roles}",
+            "timeout_until": "Exclusion temporaire jusqu’à ${until}",
+            "timeout_removed": "Exclusion temporaire levée",
+            "boost_started": "A commencé à booster le serveur",
+            "boost_ended": "A arrêté de booster le serveur",
+            "voice_join": "<@${user}> a rejoint <#${to}>.",
+            "voice_leave": "<@${user}> a quitté <#${from}>.",
+            "voice_move": "<@${user}> est passé de <#${from}> à <#${to}>.",
+            "temp_voice": "Propriétaire <@${user}> · Salon <#${channel}> (`${channel}`)",
+            "temp_voice_transfer": "Salon <#${channel}> · Propriétaire <@${from}> → <@${to}>",
+            "moderation": "Modération <@${moderator}> · Membre <@${user}> (`${user}`)",
+            "reason": "**Raison**\n${reason}",
+            "purge": "<@${moderator}> a supprimé ${count} messages dans <#${channel}>.",
+            "command_used": "<@${user}> a utilisé `/${command}`.",
+            "voice_state": "<@${user}> dans <#${channel}> · ${changes}",
+            "voice_moderator_move": "Membres déplacés · ${count}\nDestination · <#${channel}>",
+            "thread": "Fil `${thread}`\n${name}",
+            "invite": "Référence de l’invitation · `${reference}`",
+            "invite_channel": "Salon · <#${channel}>",
+            "vanity_invite": "Invitation personnalisée du serveur"
+        },
+        "field": {
+            "name": "nom",
+            "color": "couleur",
+            "permissions": "permissions",
+            "mentionable": "mentions",
+            "hoist": "affichage dans la liste des membres",
+            "position": "position",
+            "icon": "icône",
+            "parent": "catégorie",
+            "type": "type",
+            "topic": "sujet",
+            "owner": "propriétaire",
+            "verification": "niveau de vérification",
+            "content_filter": "filtre de contenu explicite",
+            "archived": "état d’archivage",
+            "locked": "état de verrouillage",
+            "archive_duration": "délai d’archivage automatique",
+            "invitable": "invitations des membres",
+            "slowmode": "mode lent",
+            "flags": "indicateurs du salon",
+            "tags": "étiquettes du forum",
+            "nsfw": "limite d’âge",
+            "bitrate": "débit",
+            "user_limit": "limite de membres",
+            "voice_region": "région vocale",
+            "video_quality": "qualité vidéo"
+        },
+        "voice_state": {
+            "self_muted": "a coupé son micro",
+            "self_unmuted": "a réactivé son micro",
+            "self_deafened": "a désactivé son audio",
+            "self_undeafened": "a réactivé son audio",
+            "server_muted": "micro coupé par le serveur",
+            "server_unmuted": "micro réactivé par le serveur",
+            "server_deafened": "audio coupé par le serveur",
+            "server_undeafened": "audio réactivé par le serveur"
+        }
+    },
+    "leveling": {
+        "disabled": "Les niveaux ne sont pas activés sur ce serveur.",
+        "audit_reason": "Récompense du niveau ${level}",
+        "duration": "${hours} h ${minutes} min",
+        "announce": {
+            "level_up": "🎉 ${user} a atteint le niveau **${level}** !",
+            "reward": "🎉 ${user} a atteint le niveau **${level}** et obtient ${roles} !"
+        },
+        "setup": {
+            "title": "Niveaux",
+            "description": "XP en discussion et en vocal, annonces de niveau et rôles de récompense.",
+            "summary": "Niveaux ${state} · ${rewards} rôle(s) de récompense",
+            "enabled": "activés",
+            "disabled": "désactivés",
+            "status": "**Niveaux :** ${state}\n**Annonces :** ${announcements}\n**Rôles de récompense :** ${stacking}\n${rewards}",
+            "announcements": {
+                "active": "dans le salon où le membre était actif",
+                "channel": "dans ${channel}",
+                "off": "désactivées"
+            },
+            "stacking": {
+                "stack": "les rôles obtenus se cumulent",
+                "replace": "une nouvelle récompense remplace la précédente"
+            },
+            "rewards_none": "Aucun rôle de récompense n'est configuré.",
+            "reward_line": "Niveau ${level} : ${role}",
+            "action_prompt": "Choisis ce que tu veux modifier",
+            "action": {
+                "enable": "Activer les niveaux",
+                "disable": "Désactiver les niveaux",
+                "announcements": "Annonces de niveau",
+                "stack": "Cumuler les rôles de récompense",
+                "replace": "Remplacer les rôles de récompense précédents",
+                "add_reward": "Ajouter ou modifier un rôle de récompense",
+                "remove_reward": "Retirer un rôle de récompense"
+            },
+            "saved": "Enregistré.",
+            "announcement_prompt": "Choisis le salon des annonces de niveau, annonce dans le salon où le membre était actif, ou désactive-les.",
+            "channel_prompt": "Choisis un salon",
+            "button": {
+                "active": "Salon actif"
+            },
+            "invalid_channel": "Shiveron ne peut pas voir ce salon ni y envoyer de messages.",
+            "reward_role_prompt": "Choisis le rôle à attribuer.",
+            "role_prompt": "Choisis un rôle",
+            "level_title": "Niveau de la récompense",
+            "level_label": "Niveau (1 ou plus)",
+            "invalid_level": "Le niveau doit être un nombre entier supérieur ou égal à 1.",
+            "invalid_role": "Ce rôle ne peut pas être attribué comme récompense.",
+            "role_too_high": "${role} n'est pas sous le rôle le plus élevé de Shiveron, il ne pourrait donc pas être attribué. Place d'abord le rôle de Shiveron plus haut.",
+            "too_many_rewards": "Un serveur peut avoir au maximum ${max} rôles de récompense.",
+            "reward_saved": "Les membres atteignant le niveau ${level} recevront ${role}. Les membres existants sont mis à jour à leur prochain niveau.",
+            "remove_prompt": "Choisis la récompense à retirer",
+            "remove_option": "Niveau ${level} : ${role}",
+            "reward_removed": "La récompense du niveau ${level} a été retirée. Les membres gardent les rôles déjà obtenus."
+        }
     }
 }

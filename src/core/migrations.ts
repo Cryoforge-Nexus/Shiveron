@@ -90,4 +90,41 @@ export const migrations = [
 		locale varchar(255) NOT NULL
 	);
 	`,
+	`
+	ALTER TABLE "guildSettings"
+		ADD COLUMN "messageLogChannelId" varchar(255),
+		ADD COLUMN "voiceLogChannelId" varchar(255),
+		ADD COLUMN "memberLogChannelId" varchar(255),
+		ADD COLUMN "roleLogChannelId" varchar(255),
+		ADD COLUMN "moderationLogChannelId" varchar(255),
+		ADD COLUMN "serverLogChannelId" varchar(255);
+	`,
+	`
+	ALTER TABLE "guildSettings"
+		ADD COLUMN "levelingEnabled" boolean NOT NULL DEFAULT false,
+		ADD COLUMN "levelUpMode" varchar(16) NOT NULL DEFAULT 'active' CHECK ("levelUpMode" IN ('active', 'channel', 'off')),
+		ADD COLUMN "levelUpChannelId" varchar(255),
+		ADD COLUMN "levelRewardsStack" boolean NOT NULL DEFAULT false;
+
+	CREATE TABLE "memberLevel" (
+		"guildId" varchar(255) NOT NULL,
+		"userId" varchar(255) NOT NULL,
+		"chatXp" integer NOT NULL DEFAULT 0,
+		"voiceXp" integer NOT NULL DEFAULT 0,
+		"voiceSeconds" integer NOT NULL DEFAULT 0,
+		PRIMARY KEY ("guildId", "userId")
+	);
+	CREATE INDEX member_level_chat_xp ON "memberLevel" ("guildId", "chatXp" DESC);
+	CREATE INDEX member_level_voice_xp ON "memberLevel" ("guildId", "voiceXp" DESC);
+
+	CREATE TABLE "levelReward" (
+		"guildId" varchar(255) NOT NULL,
+		level integer NOT NULL,
+		"roleId" varchar(255) NOT NULL,
+		PRIMARY KEY ("guildId", level)
+	);
+	`,
+	`
+	ALTER TABLE "guildSettings" ADD COLUMN "levelingLogChannelId" varchar(255);
+	`,
 ] as const;

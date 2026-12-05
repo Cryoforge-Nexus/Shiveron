@@ -12,6 +12,8 @@ import { ModerationAction, validateAuthor } from '../../utils/discord/moderation
 import { timeFromString } from '../../utils/formatters.js';
 
 export default class BanCommand extends BaseCommand {
+	public override readonly logModerationUsage = true;
+
 	public data = new SlashCommandBuilder()
 		.setName('ban')
 		.setDescription('Bans a member from the server')
@@ -87,6 +89,7 @@ export default class BanCommand extends BaseCommand {
 		const endDateObject = new Date(Date.now() + bantime);
 		try {
 			await target.ban(reason ? { reason } : undefined);
+			void client.activityLogService.moderation(interaction.guild, 'ban', author, target.id, reason);
 			const timed = bantime !== 0;
 			await client.infractionService.createInfraction({
 				userId: target.id,

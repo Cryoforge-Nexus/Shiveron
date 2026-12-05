@@ -35,6 +35,23 @@ export default class InterationCreateEvent extends BaseEvent<'interactionCreate'
 			return;
 		}
 
+		if (command.logModerationUsage && interaction.inCachedGuild()) {
+			const commandPath = [
+				interaction.commandName,
+				interaction.options.getSubcommandGroup(false),
+				interaction.options.getSubcommand(false),
+			]
+				.filter(Boolean)
+				.join(' ');
+			void client.activityLogService.publish(
+				interaction.guild,
+				'moderation',
+				'moderation_command',
+				(t) => t('activity_log.detail.command_used', { user: interaction.user.id, command: commandPath }),
+				{ author: interaction.member },
+			);
+		}
+
 		let lang = 'en';
 		try {
 			if (interaction.guildId) {

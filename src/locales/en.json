@@ -153,6 +153,25 @@
         },
         "ping": {
             "success": "🏓 Pong! Latency is ${latency}ms."
+        },
+        "rank": {
+            "bot": "Bots do not earn XP.",
+            "level": "**Level ${level}** · Rank #${rank}",
+            "progress": "${bar} ${current} / ${required} XP",
+            "chat": "Chat",
+            "voice": "Voice",
+            "total": "Total",
+            "chat_value": "${xp} XP\n≈ ${time} chatting",
+            "voice_value": "${xp} XP\n${time} in voice",
+            "total_value": "${xp} XP"
+        },
+        "leaderboard": {
+            "title": {
+                "chat": "Chat leaderboard",
+                "voice": "Voice leaderboard"
+            },
+            "empty": "Nobody has earned any XP of that kind yet.",
+            "entry": "**${position}.** ${user} · level ${level} · ${xp} XP"
         }
     },
     "temp_voice": {
@@ -270,7 +289,12 @@
         "dm_fallback": "${user} I couldn't DM you, so here it is. This message disappears in ${seconds}s."
     },
     "error": {
-        "moderation": {"self":"You cannot moderate yourself.","administrator":"I cannot moderate an administrator.","hierarchy":"Your highest role must be above the target member’s highest role.","member_not_found":"I cannot find the specified member."},
+        "moderation": {
+            "self": "You cannot moderate yourself.",
+            "administrator": "I cannot moderate an administrator.",
+            "hierarchy": "Your highest role must be above the target member’s highest role.",
+            "member_not_found": "I cannot find the specified member."
+        },
         "command_failed": "There was an error while executing this command!",
         "invalid_time_format": "Invalid format. Use an integer followed by: min, h, d, m, or y."
     },
@@ -281,5 +305,204 @@
         "channel_selection": "Choose a channel",
         "user_selection": "Select users",
         "mentionable_selection": "Select users or roles"
+    },
+    "activity_log": {
+        "category": {
+            "messages": "Messages",
+            "voice": "Voice",
+            "members": "Members",
+            "roles": "Roles",
+            "moderation": "Moderation",
+            "server": "Server and channels",
+            "leveling": "Leveling"
+        },
+        "setup": {
+            "title": "Activity Logs",
+            "description": "Choose where each type of activity is logged.",
+            "category_prompt": "Choose one or more log categories",
+            "destination_prompt": "Choose a text channel",
+            "status": "**${category}** · ${destination}",
+            "disabled": "Off",
+            "configure": "Select a shared destination for **${categories}** or turn them off.",
+            "configure_messages": "Select a staff-only destination for **${categories}** or turn them off. Message logs can include deleted and edited text.",
+            "invalid_channel": "Choose a text channel where Shiveron can view the channel, send messages, and embed links.",
+            "invalid_message_channel": "Choose a staff-only text channel hidden from @everyone where Shiveron can view the channel, send messages, and embed links.",
+            "saved": "Saved **${categories}** · ${destination}"
+        },
+        "event": {
+            "message_delete": "Message deleted",
+            "message_delete_bulk": "Messages deleted in bulk",
+            "message_edit": "Message edited",
+            "voice_join": "Joined voice",
+            "voice_leave": "Left voice",
+            "voice_move": "Switched voice channels",
+            "temp_voice_create": "Temporary voice channel created by Shiveron",
+            "temp_voice_delete": "Temporary voice channel deleted",
+            "temp_voice_transfer": "Temporary voice channel ownership transferred by Shiveron",
+            "member_join": "Member joined",
+            "member_leave": "Member departed",
+            "member_update": "Member updated",
+            "role_create": "Role created",
+            "role_delete": "Role deleted",
+            "role_update": "Role updated",
+            "channel_create": "Channel created",
+            "channel_delete": "Channel deleted",
+            "channel_update": "Channel updated",
+            "guild_update": "Server updated",
+            "member_ban": "Server ban added",
+            "member_unban": "Server ban removed",
+            "ban": "Member banned by Shiveron",
+            "kick": "Member kicked by Shiveron",
+            "warn": "Member warned by Shiveron",
+            "auto_ban": "Member banned after reaching the warning limit",
+            "purge": "Messages purged by Shiveron",
+            "level_up": "Level reached",
+            "nickname_change": "Nickname changed",
+            "member_roles_added": "Roles given to member",
+            "member_roles_removed": "Roles removed from member",
+            "member_kick": "Member kicked",
+            "member_timeout": "Member timeout set",
+            "member_timeout_removed": "Member timeout removed",
+            "moderation_command": "Moderation command used",
+            "voice_state": "Voice state changed",
+            "voice_moderator_move": "Moderator moved members in voice",
+            "thread_create": "Thread created",
+            "thread_update": "Thread updated",
+            "thread_delete": "Thread deleted",
+            "invite_create": "Server invite created",
+            "invite_update": "Server invite updated",
+            "invite_delete": "Server invite removed"
+        },
+        "detail": {
+            "message": "Channel <#${channel}> · Message `${message}`\nAuthor ${author}",
+            "bulk": "Channel <#${channel}> · Deleted ${count} messages\n${messages}",
+            "content": "**Text**\n${value}",
+            "before": "**Before**\n${value}",
+            "after": "**After**\n${value}",
+            "unavailable": "Unavailable",
+            "no_text": "No text",
+            "none": "None",
+            "level_up": "Member <@${user}> reached level **${level}**",
+            "level_rewards": "Rewards · ${roles}",
+            "user": "Member <@${user}> · `${user}`",
+            "role": "Role `${role}`\n${name}",
+            "channel": "Channel `${channel}`\n${name}",
+            "changed": "Changed settings · ${fields}",
+            "roles_added": "Roles added · ${roles}",
+            "roles_removed": "Roles removed · ${roles}",
+            "timeout_until": "Timed out until ${until}",
+            "timeout_removed": "Timeout cleared",
+            "boost_started": "Started boosting the server",
+            "boost_ended": "Stopped boosting the server",
+            "voice_join": "<@${user}> joined <#${to}>.",
+            "voice_leave": "<@${user}> left <#${from}>.",
+            "voice_move": "<@${user}> moved from <#${from}> to <#${to}>.",
+            "temp_voice": "Owner <@${user}> · Channel <#${channel}> (`${channel}`)",
+            "temp_voice_transfer": "Channel <#${channel}> · Owner <@${from}> → <@${to}>",
+            "moderation": "Moderator <@${moderator}> · Member <@${user}> (`${user}`)",
+            "reason": "**Reason**\n${reason}",
+            "purge": "Moderator <@${moderator}> deleted ${count} messages in <#${channel}>.",
+            "command_used": "<@${user}> used `/${command}`.",
+            "voice_state": "<@${user}> in <#${channel}> · ${changes}",
+            "voice_moderator_move": "Members moved · ${count}\nDestination · <#${channel}>",
+            "thread": "Thread `${thread}`\n${name}",
+            "invite": "Invite reference · `${reference}`",
+            "invite_channel": "Channel · <#${channel}>",
+            "vanity_invite": "Custom server invite"
+        },
+        "field": {
+            "name": "name",
+            "color": "color",
+            "permissions": "permissions",
+            "mentionable": "mention settings",
+            "hoist": "member list display",
+            "position": "position",
+            "icon": "icon",
+            "parent": "category",
+            "type": "type",
+            "topic": "topic",
+            "owner": "owner",
+            "verification": "verification level",
+            "content_filter": "explicit content filter",
+            "archived": "archive status",
+            "locked": "lock status",
+            "archive_duration": "automatic archive delay",
+            "invitable": "member invitations",
+            "slowmode": "slowmode",
+            "flags": "channel flags",
+            "tags": "forum tags",
+            "nsfw": "age restriction",
+            "bitrate": "bitrate",
+            "user_limit": "member limit",
+            "voice_region": "voice region",
+            "video_quality": "video quality"
+        },
+        "voice_state": {
+            "self_muted": "muted own microphone",
+            "self_unmuted": "unmuted own microphone",
+            "self_deafened": "disabled own audio",
+            "self_undeafened": "enabled own audio",
+            "server_muted": "server muted",
+            "server_unmuted": "server unmuted",
+            "server_deafened": "server deafened",
+            "server_undeafened": "server undeafened"
+        }
+    },
+    "leveling": {
+        "disabled": "Leveling is not enabled on this server.",
+        "audit_reason": "Level ${level} reward",
+        "duration": "${hours}h ${minutes}min",
+        "announce": {
+            "level_up": "🎉 ${user} reached level **${level}**!",
+            "reward": "🎉 ${user} reached level **${level}** and earned ${roles}!"
+        },
+        "setup": {
+            "title": "Leveling",
+            "description": "Chat and voice XP, level-up announcements and reward roles.",
+            "summary": "Leveling is ${state} · ${rewards} reward role(s)",
+            "enabled": "enabled",
+            "disabled": "disabled",
+            "status": "**Leveling:** ${state}\n**Announcements:** ${announcements}\n**Reward roles:** ${stacking}\n${rewards}",
+            "announcements": {
+                "active": "in the channel where the member was active",
+                "channel": "in ${channel}",
+                "off": "off"
+            },
+            "stacking": {
+                "stack": "earned roles stack",
+                "replace": "a new reward replaces the previous one"
+            },
+            "rewards_none": "No reward roles are configured.",
+            "reward_line": "Level ${level}: ${role}",
+            "action_prompt": "Choose what to change",
+            "action": {
+                "enable": "Enable leveling",
+                "disable": "Disable leveling",
+                "announcements": "Level-up announcements",
+                "stack": "Stack reward roles",
+                "replace": "Replace previous reward roles",
+                "add_reward": "Add or change a reward role",
+                "remove_reward": "Remove a reward role"
+            },
+            "saved": "Saved.",
+            "announcement_prompt": "Choose the channel for level-up announcements, or announce in the channel where the member was active, or turn them off.",
+            "channel_prompt": "Choose a channel",
+            "button": {
+                "active": "Active channel"
+            },
+            "invalid_channel": "Shiveron cannot view and send messages in that channel.",
+            "reward_role_prompt": "Choose the role to grant.",
+            "role_prompt": "Choose a role",
+            "level_title": "Reward level",
+            "level_label": "Level (1 or higher)",
+            "invalid_level": "The level must be a whole number of 1 or more.",
+            "invalid_role": "That role cannot be granted as a reward.",
+            "role_too_high": "${role} is not below Shiveron's highest role, so it could not be granted. Move Shiveron's role higher first.",
+            "too_many_rewards": "A server can have at most ${max} reward roles.",
+            "reward_saved": "Members reaching level ${level} will receive ${role}. Existing members are updated at their next level-up.",
+            "remove_prompt": "Choose the reward to remove",
+            "remove_option": "Level ${level}: ${role}",
+            "reward_removed": "The level ${level} reward was removed. Members keep roles they already have."
+        }
     }
 }

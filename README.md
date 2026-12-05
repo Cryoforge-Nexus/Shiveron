@@ -19,9 +19,12 @@
 - Moderation commands: ban, kick, timeout, warn, purge, and more
 - Temporary voice channels, with a menu that lets users configure their own channel
 - Infraction storage in a dedicated database, with a quick history view for moderators
+- Activity logs for messages, voice, members, roles, moderation, server changes, and level-ups. The `/setup` panel shows current destinations. Administrators can select one or more categories under **Activity Logs** to assign a shared text channel or turn off logging for those categories. Message logs require a staff-only destination and can include deleted and edited text.
 - Message translation through auto-detection, flag emoji reactions, or the `/translate` command, served by a self-hosted LibreTranslate instance
 - Internationalization, currently English, French, and German
 - And much more to come
+
+Activity logging uses **View Audit Log** for external kicks, invite updates, and moderator-attributed timeout and voice move records. Invite creation and deletion require **Manage Channels** in the invite's channel.
 
 ## Public hosted version
 

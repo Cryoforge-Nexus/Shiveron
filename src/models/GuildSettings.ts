@@ -1,3 +1,5 @@
+import type { LevelUpAnnouncementMode } from '../utils/constants.js';
+
 /** Persisted GuildSettings row returned by PostgreSQL. */
 export interface GuildSettings {
 	guildId: string;
@@ -6,6 +8,13 @@ export interface GuildSettings {
 	leaveChannelId: string | null;
 	leaveMessage: string | null;
 	logsChannelId: string | null;
+	messageLogChannelId: string | null;
+	voiceLogChannelId: string | null;
+	memberLogChannelId: string | null;
+	roleLogChannelId: string | null;
+	moderationLogChannelId: string | null;
+	serverLogChannelId: string | null;
+	levelingLogChannelId: string | null;
 	tempChannelId: string | null;
 	maxWarnings: number | null;
 	lang: string;
@@ -17,6 +26,10 @@ export interface GuildSettings {
 	boostMessage: string | null;
 	banChannelId: string | null;
 	banMessage: string | null;
+	levelingEnabled: boolean;
+	levelUpMode: LevelUpAnnouncementMode;
+	levelUpChannelId: string | null;
+	levelRewardsStack: boolean;
 	readonly createdAt: Date;
 	readonly updatedAt: Date;
 }
