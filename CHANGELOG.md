@@ -6,6 +6,7 @@ All notable changes to Shiveron are documented here. Versions follow [Semantic V
 
 ### Added
 
+- Leveling. Members earn XP for chatting and for time in voice channels with other people, and level up on a shared curve. `/rank` shows a member's level, progress, chat and voice XP, time equivalents and server rank, and `/leaderboard` ranks the top members by chat or voice XP. Administrators enable it and choose where level-ups are announced in `/setup`, and can grant roles at chosen levels, either stacking them or replacing the previous reward. XP is kept when a member leaves, a ban removes it, and reward roles return when a member rejoins.
 - Activity logs now cover thread creation, updates and deletion, invite changes, moderation command use, external kicks, timeout changes, and self and server mute and deafen changes.
 - Administrators can see activity log destinations in `/setup` and assign one channel to multiple categories at once. Categories cover message edits and deletions, voice activity, member changes, role changes, moderation, and server or channel changes.
 - Server staff can exclude members and roles from automatic translation alongside channels.

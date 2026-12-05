@@ -17,7 +17,7 @@ Shiveron is a single TypeScript package targeting Node.js, built with `tsc` and 
 
 - `src/bot.ts`: entry point. Constructs a `ShiveronClient` and starts it. Deliberately trivial.
 - `src/core/`: the framework layer. `ShiveronClient` (the discord.js client, plus command/event loading and slash-command deployment), `BaseCommand` and `BaseEvent` (the contracts every feature implements), `Database` (PostgreSQL connection and migrations), `I18N` (locale loading and key resolution), `ShiveronLogger` (console and file logging).
-- `src/commands/`: one file per slash command, grouped into subfolders by category (`moderation/`, `setup/`, `utility/`). The subfolder name is organizational only; the loader walks every subfolder.
+- `src/commands/`: one file per slash command, grouped into subfolders by category (`leveling/`, `moderation/`, `setup/`, `utility/`). The subfolder name is organizational only; the loader walks every subfolder.
 - `src/events/`: one file per Discord gateway event handler. A handler that outgrows a single file gets a subfolder named after its feature, holding the modules it delegates to — `voice/` for the temporary voice channels. The event loader reads `dist/events/` without recursing, so these subfolders are never mistaken for handlers.
 - `src/services/`: all database and external-API access. Commands and events call services; they never touch models or `fetch` directly.
 - `src/models/`: Typed PostgreSQL rows, one per table.
@@ -110,6 +110,18 @@ Activity embed titles and severity colors are assigned per event. The embed auth
 The **Moderation** route includes slash-command invocations and confirmed actions. Discord's audit events provide external kicks and the actor for timeout changes. Member role grants and removals are logged under **Members**. Timeout and role changes fall back to member snapshots when the bot lacks View Audit Log. Discord reports the timeout deadline, and clearing it explicitly produces a removal record. The **Voice** route includes channel transitions, self and server mute and deafen changes, audited moderator moves, and the temporary channel lifecycle.
 
 The **Server and channels** route includes threads and invitations. Invite create and delete events require Manage Channels in the corresponding channel. Invite updates use audit events and require View Audit Log. Invite logs show a stable reference derived from the code to avoid exposing the link. Thread events are limited to threads Discord makes visible to the bot.
+
+## Leveling
+
+`LevelingService` owns member XP, reward roles and level-up announcements. It is off in every server until an administrator enables it in `/setup`.
+
+- Only chat and voice XP are stored, in `memberLevel`. The level, the progress bar and the chat hours estimate are derived on read from the curve in `src/utils/leveling.ts`, so changing the curve or the rates in `constants.ts` needs no data migration. Rank is one more than the number of members with more total XP.
+- Chat XP is granted from `MessageCreateEvent` before any translation work, behind a per-member cooldown held in memory. A restart forgets the cooldowns, which lets one extra message through.
+- Voice XP comes from a tick every minute over the voice states discord.js already caches, so nothing needs rebuilding after a restart. A channel pays only while it holds two non-bot members, the AFK channel never pays, deafened members earn nothing and muted members earn half. The elapsed time is stored separately from XP and includes muted time. The tick and the cooldowns are per process: two bot instances against one database would each credit voice XP.
+- Every write is an atomic increment through one `INSERT ... ON CONFLICT DO UPDATE`, so concurrent grants cannot lose updates, and the totals before and after the write detect level-ups.
+- A server holds at most one reward role per level. Reward changes are not applied retroactively: a member's roles are brought in line with the current configuration at their next level-up, including rewards for levels already passed, and again when they rejoin. In replace mode only the highest earned reward is kept and other reward roles are removed. The bot needs Manage Roles, and a reward role must be below its highest role and not managed by an integration. A role that cannot be granted is skipped and logged, and the member's next level-up retries it.
+- Announcements go to the channel where the member was active (the voice channel's own chat for voice), to one configured channel, or nowhere. They mention without pinging.
+- A member who leaves keeps their XP. A ban deletes it, removing the bot from a server deletes the server's XP and rewards, and deleting a role removes the rewards that granted it.
 
 ## TypeScript conventions
 
