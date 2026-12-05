@@ -1,4 +1,7 @@
 // Time unit conversions (milliseconds)
+export const MS_PER_SECOND = 1_000;
+export const SECONDS_PER_MINUTE = 60;
+export const MINUTES_PER_HOUR = 60;
 export const MS_PER_MINUTE = 60_000;
 export const MS_PER_HOUR = 3_600_000;
 export const MS_PER_DAY = 86_400_000;
@@ -96,6 +99,32 @@ export const TRANSLATION_MIN_MESSAGE_LENGTH = 12;
 
 // How long a flag-reaction translation stays in the channel when the reactor's DMs are closed.
 export const FLAG_TRANSLATION_FALLBACK_TTL_MS = MS_PER_MINUTE;
+
+// Leveling
+// Third-party defaults popularised by MEE6 (the curve itself is from its documentation); tune them here.
+export const LEVELING_CHAT_COOLDOWN_MS = MS_PER_MINUTE;
+export const LEVELING_CHAT_XP_MIN = 15;
+export const LEVELING_CHAT_XP_MAX = 25;
+
+// How often members in voice channels are credited, and the XP granted per credit when unmuted or muted.
+export const LEVELING_VOICE_TICK_MS = MS_PER_MINUTE;
+export const LEVELING_VOICE_XP_PER_TICK = 6;
+export const LEVELING_VOICE_MUTED_XP_PER_TICK = 3;
+
+// A voice channel needs this many non-bot members for any of them to earn XP.
+export const LEVELING_VOICE_MIN_HUMANS = 2;
+
+// Highest level an administrator can attach a reward role to, and the most rewards one server can hold (a select menu lists at most 25 options).
+export const LEVELING_MAX_REWARD_LEVEL = 100;
+export const LEVELING_MAX_REWARDS = 25;
+
+export const LEVELING_LEADERBOARD_PAGE_SIZE = 10;
+export const LEVELING_LEADERBOARD_MAX_ENTRIES = 100;
+export const LEVELING_PROGRESS_BAR_LENGTH = 12;
+
+// Guild settings columns and accepted values for where level-up announcements go.
+export const LEVEL_UP_ANNOUNCEMENT_MODES = ['active', 'channel', 'off'] as const;
+export type LevelUpAnnouncementMode = (typeof LEVEL_UP_ANNOUNCEMENT_MODES)[number];
 
 // Presence
 // Shown under the bot's name in the member list. Not translated: presence is set once per process, not per guild, so there is no locale to bind it to.
