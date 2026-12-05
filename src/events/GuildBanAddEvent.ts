@@ -2,7 +2,7 @@ import type { ClientEvents } from 'discord.js';
 import { BaseEvent } from '../core/BaseEvent.js';
 import type { ShiveronClient } from '../core/ShiveronClient.js';
 
-/** Publishes the corresponding guild activity record. */
+/** Publishes the corresponding guild activity record and removes the banned member's XP. */
 export default class GuildBanAddEvent extends BaseEvent<'guildBanAdd'> {
 	public readonly name = 'guildBanAdd';
 	public once = false;
@@ -20,5 +20,8 @@ export default class GuildBanAddEvent extends BaseEvent<'guildBanAdd'> {
 			(t) => t('activity_log.detail.user', { user: ban.user.id }),
 			{ author: ban.user },
 		);
+		await client.levelingService
+			.deleteMember(ban.guild.id, ban.user.id)
+			.catch((error) => client.logger.error(`Failed to delete the XP of banned member ${ban.user.id}: ${error}`));
 	}
 }

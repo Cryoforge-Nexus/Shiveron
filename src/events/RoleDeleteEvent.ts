@@ -3,7 +3,7 @@ import type { ClientEvents } from 'discord.js';
 import { BaseEvent } from '../core/BaseEvent.js';
 import type { ShiveronClient } from '../core/ShiveronClient.js';
 
-/** Publishes the corresponding guild activity record. */
+/** Publishes the corresponding guild activity record and drops level rewards that granted the role. */
 export default class RoleDeleteEvent extends BaseEvent<'roleDelete'> {
 	public readonly name = 'roleDelete';
 	public once = false;
@@ -17,5 +17,8 @@ export default class RoleDeleteEvent extends BaseEvent<'roleDelete'> {
 		await client.activityLogService.publish(role.guild, 'roles', 'role_delete', (t) =>
 			t('activity_log.detail.role', { role: role.id, name: activityLogCodeBlock(role.name) }),
 		);
+		await client.levelingService
+			.removeRewardsForRole(role.guild.id, role.id)
+			.catch((error) => client.logger.error(`Failed to remove level rewards of role ${role.id}: ${error}`));
 	}
 }

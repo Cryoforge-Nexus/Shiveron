@@ -18,6 +18,7 @@ interface Settings {
 let settings: Settings;
 let translateCalls: unknown[][];
 let replies: unknown[];
+let xpAwards: unknown[];
 let channelOwner: string | null;
 let ownerLocale: string | null;
 let unsupportedLocale: string | null;
@@ -32,6 +33,7 @@ beforeEach(() => {
 	};
 	translateCalls = [];
 	replies = [];
+	xpAwards = [];
 	channelOwner = null;
 	ownerLocale = null;
 	unsupportedLocale = null;
@@ -46,6 +48,7 @@ const client = {
 		return ownerLocale;
 	},
 	guildSettingsService: { createOrGetGuildSettings: async () => settings },
+	levelingService: { awardMessageXp: async (received: unknown) => void xpAwards.push(received) },
 	libreTranslate: {
 		resolveLanguage: async (locale: string) => (locale === unsupportedLocale ? null : locale),
 		detectForeignLanguage: () => ({ language: 'fr', reliable: true, scores: {} }),
@@ -172,4 +175,32 @@ test('temporary voice chat still respects the automatic-translation exclusions',
 	settings.autoTranslateBlacklist = ['c1'];
 	await run(message({ channel: { type: ChannelType.GuildVoice } }));
 	assert.equal(translateCalls.length, 0);
+});
+
+test('messages from people are offered to leveling even when too short to translate or when translation fails', async () => {
+	settings.autoTranslate = false;
+	const short = message({ content: 'hi' });
+	await run(short);
+	const failing = {
+		...client,
+		libreTranslate: {
+			...client.libreTranslate,
+			translate: async () => {
+				throw new Error('backend down');
+			},
+		},
+	} as unknown as ShiveronClient;
+	settings.autoTranslate = true;
+	const long = message();
+	await new MessageCreateEvent().execute(failing, long);
+
+	assert.deepEqual(xpAwards, [short, long]);
+});
+
+test('bot, webhook and direct messages are never offered to leveling', async () => {
+	await run(message({ author: { id: 'b', bot: true } }));
+	await run(message({ webhookId: 'w1' }));
+	await run(message({ guildId: null }));
+
+	assert.equal(xpAwards.length, 0);
 });

@@ -4,7 +4,7 @@ import { ShiveronClient } from '../core/ShiveronClient.js';
 import { TRANSLATION_MIN_MESSAGE_LENGTH } from '../utils/constants.js';
 import { buildTranslationEmbed } from '../utils/discord/translationEmbed.js';
 
-/** Automatically translates foreign messages into the server or temporary voice channel language. */
+/** Credits chat XP, then automatically translates foreign messages into the server or temporary voice channel language. */
 export default class MessageCreateEvent extends BaseEvent<'messageCreate'> {
 	public readonly name = 'messageCreate';
 	public once = false;
@@ -18,6 +18,8 @@ export default class MessageCreateEvent extends BaseEvent<'messageCreate'> {
 		if (message.author.bot || message.webhookId || !message.guildId) {
 			return;
 		}
+		// Awarded before the translation work and outside its try block, so a translation failure never costs XP.
+		await client.levelingService.awardMessageXp(message);
 		// Cheap precheck on the raw text; the service measures the length again without mentions, links and emoji.
 		if (message.content.length < TRANSLATION_MIN_MESSAGE_LENGTH) {
 			return;
